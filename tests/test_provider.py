@@ -2316,12 +2316,38 @@ class TestPlayerRateSnap:
         )
 
     @staticmethod
+<<<<<<< provider
     def _link_player(provider: YandexYnisonProvider, rates: list[tuple[int, int]]) -> MagicMock:
         player = MagicMock()
         player.get_supported_sample_rates = MagicMock(return_value=rates)
         provider._playback.consumer_player_id = "p1"
         provider.mass.players.get_player = MagicMock(return_value=player)  # type: ignore[attr-defined]
         return player
+||||||| upstream-base
+    def _link_player(provider: YandexYnisonProvider, rates: list[tuple[int, int]]) -> MockProtocol:
+        """Make p1 the target player, rendered by a protocol that supports the given rates."""
+        registry = mock_player_mass()
+        player, protocol = attach_mock(
+            MockProvider("airplay", mass=registry), "ap_1", player_id="p1"
+        )
+        protocol._attr_supported_sample_rates = rates
+        player.update_state()
+        provider._active_player_id = "p1"
+        provider.mass.players.get_player = registry.players.get_player  # type: ignore[method-assign]
+        return protocol
+=======
+    def _link_player(provider: YandexYnisonProvider, rates: list[tuple[int, int]]) -> MockProtocol:
+        """Make p1 the target player, rendered by a protocol that supports the given rates."""
+        registry = mock_player_mass()
+        player, protocol = attach_mock(
+            MockProvider("airplay", mass=registry), "ap_1", player_id="p1"
+        )
+        protocol.declared_sample_rates = rates
+        player.update_state()
+        provider._active_player_id = "p1"
+        provider.mass.players.get_player = registry.players.get_player  # type: ignore[method-assign]
+        return protocol
+>>>>>>> upstream-head
 
     async def test_hi_res_rate_snapped_down_to_supported(self) -> None:
         """A 96 kHz hint on a 48 kHz-max player declares 48 kHz (fast-path hit)."""
@@ -2346,6 +2372,44 @@ class TestPlayerRateSnap:
         provider._update_normalized_format(hint=self._hint(48000))
         assert provider._normalized_format.sample_rate == 48000
 
+<<<<<<< provider
+||||||| upstream-base
+    async def test_rate_follows_the_protocol_that_renders_the_player(self) -> None:
+        """The rates of the active output protocol apply, not those of the native one."""
+        provider = _make_provider()
+        native = self._link_player(provider, [(44100, 16)])
+        player = native.player
+        assert player is not None
+        _output_player, airplay = attach_mock(
+            MockProvider("airplay", mass=cast("MagicMock", native.mass)),
+            "ap_2",
+            player=player,
+            role=ProtocolRole.AUDIO,
+        )
+        airplay._attr_supported_sample_rates = [(44100, 16), (48000, 24)]
+        player._active_output_protocol = "ap_2"
+        provider._update_normalized_format(hint=self._hint(96000))
+        assert provider._normalized_format.sample_rate == 48000
+
+=======
+    async def test_rate_follows_the_protocol_that_renders_the_player(self) -> None:
+        """The rates of the active output protocol apply, not those of the native one."""
+        provider = _make_provider()
+        native = self._link_player(provider, [(44100, 16)])
+        player = native.player
+        assert player is not None
+        _output_player, airplay = attach_mock(
+            MockProvider("airplay", mass=cast("MagicMock", native.mass)),
+            "ap_2",
+            player=player,
+            role=ProtocolRole.AUDIO,
+        )
+        airplay.declared_sample_rates = [(44100, 16), (48000, 24)]
+        player._active_output_protocol = "ap_2"
+        provider._update_normalized_format(hint=self._hint(96000))
+        assert provider._normalized_format.sample_rate == 48000
+
+>>>>>>> upstream-head
     async def test_no_resolvable_player_keeps_hint_rate(self) -> None:
         """With no target player the hint rate survives and nothing raises (AC10)."""
         provider = _make_provider()
