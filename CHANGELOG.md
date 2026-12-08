@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- Updated provider manifest, player availability/linking, audio-source imports,
+  and fractional duration/progress reporting for compatibility with current
+  Music Assistant server `dev` (consolidated upstream reverse-syncs).
+
 ## [4.4.11] - 2026-10-28
 
 ### Fixed
