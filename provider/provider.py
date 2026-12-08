@@ -1168,14 +1168,14 @@ class YandexYnisonProvider(PluginProvider):
         # Guard on the physical consumer (set immediately) rather than the
         # owner claim (set when the streams controller starts the request) to
         # prevent queuing redundant play_media calls during the ~5s gap.
-        if self._playback.consumer_player_id != target_player_id or needs_reselect:
+        switching_player = self._playback.consumer_player_id != target_player_id
+        if switching_player or needs_reselect:
             # Pre-fetch the upcoming track's real format BEFORE submitting
             # play_media so the AudioSource's provider_mapping carries the
             # right audio_format when the streams controller calls
             # get_stream_details(). Skip on same-track same-player resume —
             # the cached format is still correct for that case.
             upcoming = state.current_track_id
-            switching_player = self._playback.consumer_player_id != target_player_id
             self._playback.consumer_player_id = target_player_id
             if upcoming and (switching_player or upcoming != self._playback.track_id):
                 await self._prefetch_format_for_track(upcoming)
@@ -1202,9 +1202,9 @@ class YandexYnisonProvider(PluginProvider):
             self._playback.request_restart(state.progress_ms, RestartReason.TRACK_CHANGE)
             significant_change = True
         elif new_track and new_track == self._playback.track_id:
-            # Same-track resume after pause: explicitly seek to the Ynison position
-            # so the new stream starts at the right offset.
-            if needs_reselect:
+            # Same-track resume after pause or external stream drop: explicitly
+            # seek to the Ynison position so the new stream starts at the right offset.
+            if needs_reselect or switching_player:
                 self._playback.request_restart(state.progress_ms, RestartReason.RESUME)
                 significant_change = True
             # Detect seek: compare Ynison progress against our stream position.
