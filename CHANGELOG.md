@@ -23,6 +23,8 @@ All notable changes to this project will be documented in this file.
   toggled before Yandex Music confirms the skip.
 - A repeat or shuffle change made right after another device changes repeat or
   shuffle no longer restarts the current track from the beginning.
+- Pressing Play in the Yandex Music app after a player reloads or drops the
+  stream externally now restarts playback instead of leaving the source stuck.
 
 ## [4.4.11] - 2026-10-28
 

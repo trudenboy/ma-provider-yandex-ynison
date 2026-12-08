@@ -5488,6 +5488,33 @@ class TestTrackBoundaryRecovery:
         sent_payloads = [call.args[0] for call in socket.send_str.call_args_list]
         assert not any("update_player_state" in payload for payload in sent_payloads)
 
+    async def test_external_stream_drop_reissues_play_media_on_next_play(self) -> None:
+        """An external teardown clears the consumer so pressing play restarts playback."""
+        provider = _make_provider()
+        player = MagicMock()
+        player.player_id = "player1"
+        player.name = "Player 1"
+        provider.mass.players.get_player.return_value = player  # type: ignore[attr-defined]
+        provider._ynison = _mock_ynison(
+            _make_ynison_state(
+                playable_list=[{"playable_id": "t1"}],
+                device_id=provider._device_id,
+            ),
+            device_id=provider._device_id,
+        )
+
+        # Source was claimed and then dropped externally (e.g. player reload).
+        await provider.on_source_selected("main", "player1", "player1", "sess-1")
+        provider._playback.track_id = "t1"
+        await provider.on_source_unselected("main", "player1", "sess-1")
+
+        # Next active Ynison state (user presses Play in the YM app) must re-select.
+        await provider._activate_playback(provider._ynison.state)
+
+        provider.mass.player_queues.play_media.assert_called_once_with(  # type: ignore[attr-defined]
+            "player1", str(provider._audio_source.uri)
+        )
+
 
 class TestStableOnlySource:
     """Persisted dynamic settings must not re-enable removed playback behavior."""
