@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.4.13] - 2026-12-08
+
+### Fixed
+
+- Selecting the audio source through an output protocol (such as AirPlay or
+  Sendspin) now resolves the consuming player id instead of storing the raw
+  protocol id, so player switching stops the previous player and progress
+  updates reach the right player.
+
 ## [4.4.12] - 2026-12-08
 
 ### Changed
