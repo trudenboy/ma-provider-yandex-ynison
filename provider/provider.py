@@ -500,8 +500,9 @@ class YandexYnisonProvider(PluginProvider):
                 # requests a new restart instead of being silently dropped.
                 playback.consume_restart()
                 track_id = self._ynison.state.current_track_id
+                track_index = self._ynison.state.current_index
                 playback.track_id = track_id
-                playback.index = self._ynison.state.current_index
+                playback.index = track_index
 
                 # `_pause_playback` requested the stop; finalize.
                 if self._ynison.state.is_paused:
@@ -587,6 +588,26 @@ class YandexYnisonProvider(PluginProvider):
                         # Our own Next left this item before its end; follow that
                         # navigation instead of advancing past the item it chose.
                         completion, baseline = NavigationOutcome.CHANGE, pending
+                    elif (
+                        completion == NavigationOutcome.SUPERSEDED
+                        and not playback.restart_requested()
+                        and not playback.stop_requested()
+                        and not playback.lost(token)
+                        and self._ynison is client
+                        and not client.state.is_paused
+                        and client.state.current_track_id == track_id
+                        and client.state.current_index == track_index
+                    ):
+                        # Nothing moved or restarted the finished item (e.g. a
+                        # reconnect during RADIO refill, a peer append, or a
+                        # small/settling peer status); retry completion once
+                        # against a fresh baseline instead of replaying it.
+                        baseline = client.navigation_baseline()
+                        completion = await self._signal_track_completion(baseline=baseline)
+                        if completion == NavigationOutcome.SUPERSEDED and (
+                            pending := client.pending_navigation_baseline()
+                        ):
+                            completion, baseline = NavigationOutcome.CHANGE, pending
                     if completion == NavigationOutcome.RESTART:
                         playback.request_restart(0, RestartReason.REPEAT, grace=False)
                     elif completion == NavigationOutcome.SUPERSEDED:
@@ -2066,13 +2087,12 @@ class YandexYnisonProvider(PluginProvider):
                 return NavigationOutcome.SUPERSEDED
             expanded_next_index = len(playable_list)
             if expanded and expanded_next_index < len(expanded):
-                if await self._advance_queue_index(
+                return await self._advance_queue_index(
                     expanded_next_index,
                     expanded_list=expanded,
                     expected_generation=generation,
-                ):
-                    return NavigationOutcome.CHANGE
-                return NavigationOutcome.FAILED
+                    baseline=baseline,
+                )
             if expanded:
                 self.logger.warning(
                     "Expanded queue has %d items but next_index=%d — re-fetching",
@@ -2080,14 +2100,15 @@ class YandexYnisonProvider(PluginProvider):
                     expanded_next_index,
                 )
                 fresh = await self._replenish_radio_queue(entity_id, entity_type, expanded)
+                if self._ynison.queue_generation != generation:
+                    return NavigationOutcome.SUPERSEDED
                 if fresh and expanded_next_index < len(fresh):
-                    if await self._advance_queue_index(
+                    return await self._advance_queue_index(
                         expanded_next_index,
                         expanded_list=fresh,
                         expected_generation=generation,
-                    ):
-                        return NavigationOutcome.CHANGE
-                    return NavigationOutcome.FAILED
+                        baseline=baseline,
+                    )
                 self.logger.warning("Still cannot advance after re-fetch")
             else:
                 self.logger.warning(
@@ -2161,7 +2182,8 @@ class YandexYnisonProvider(PluginProvider):
         *,
         expanded_list: list[dict[str, Any]] | None = None,
         expected_generation: int | None = None,
-    ) -> bool:
+        baseline: NavigationBaseline | None = None,
+    ) -> NavigationOutcome:
         """
         Send update_player_state to advance the queue to next_index.
 
@@ -2172,23 +2194,29 @@ class YandexYnisonProvider(PluginProvider):
         disconnected (e.g. after a transient error).
         """
         if not (client := self._ynison) or not await self._wait_for_ynison_connection(client):
-            return False
+            return NavigationOutcome.FAILED
 
         # `strict=True`: a dropped queue-advance leaves `_wait_for_track_change`
         # spinning for its full 30 s timeout. Log and return — the next
         # reconnect-broadcast picks up our authored version block and resyncs.
         try:
             await client.go_to_index(
-                next_index, items=expanded_list, expected_generation=expected_generation
+                next_index,
+                items=expanded_list,
+                expected_generation=expected_generation,
+                baseline=baseline,
             )
-            return True
-        except YnisonSendError, ResourceTemporarilyUnavailable:
+            return NavigationOutcome.CHANGE
+        except ResourceTemporarilyUnavailable:
+            self.logger.info("Queue-advance superseded by a playback or queue change")
+            return NavigationOutcome.SUPERSEDED
+        except YnisonSendError:
             self.logger.warning(
-                "Queue-advance dropped (Ynison unavailable or queue superseded); "
+                "Queue-advance dropped (Ynison unavailable); "
                 "stream will stall until reconnect-broadcast resyncs",
                 exc_info=True,
             )
-            return False
+            return NavigationOutcome.FAILED
 
     async def _update_queue_list(
         self,
@@ -2225,8 +2253,11 @@ class YandexYnisonProvider(PluginProvider):
             queue = client.queue_snapshot()
             previous_index = YnisonQueueView(queue).previous_index()
             if previous_index is not None:
-                if not await self._advance_queue_index(
-                    previous_index, expected_generation=client.queue_generation
+                if (
+                    await self._advance_queue_index(
+                        previous_index, expected_generation=client.queue_generation
+                    )
+                    != NavigationOutcome.CHANGE
                 ):
                     raise PlayerCommandFailed("Ynison queue advance failed")
                 self._playback.duration_ms = 0
@@ -2250,6 +2281,8 @@ class YandexYnisonProvider(PluginProvider):
         except YnisonSendError as exc:
             # Local stream state must not drift past a send that never landed.
             raise PlayerCommandFailed("Ynison send failed") from exc
+        # Supersede any in-flight EOF completion awaiting recovery or the lock.
+        client.invalidate_playback_baseline()
         # Also trigger local stream restart so seek takes effect
         # immediately without waiting for the Ynison echo.
         self._playback.request_restart(seek_ms, RestartReason.SEEK)
