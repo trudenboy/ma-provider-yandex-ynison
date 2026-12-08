@@ -10,6 +10,20 @@ All notable changes to this project will be documented in this file.
   and fractional duration/progress reporting for compatibility with current
   Music Assistant server `dev` (consolidated upstream reverse-syncs).
 
+### Fixed
+
+- A finished track is no longer replayed from the start when a reconnect during
+  RADIO replenishment, a peer queue append, or a minor peer status update
+  supersedes track completion without moving playback.
+- A seek or pause from another device during RADIO replenishment, or a local
+  seek made right as a track ends, is no longer overridden by a skip to the next
+  track.
+- Background progress updates sent right after pressing Next no longer carry the
+  previous track's position over to the next track when repeat or shuffle is
+  toggled before Yandex Music confirms the skip.
+- A repeat or shuffle change made right after another device changes repeat or
+  shuffle no longer restarts the current track from the beginning.
+
 ## [4.4.11] - 2026-10-28
 
 ### Fixed

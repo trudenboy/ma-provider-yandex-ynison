@@ -2,7 +2,7 @@
 id: "0011"
 title: "Align Ynison transport, status, queue, and playback session with the official client"
 size: L
-status: inprogress
+status: done
 priority: P1
 effort_minutes: 480
 feature_id:

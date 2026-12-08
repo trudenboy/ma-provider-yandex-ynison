@@ -5338,6 +5338,156 @@ class TestTrackBoundaryRecovery:
         assert await completion == "superseded"
         socket.send_str.assert_not_awaited()
 
+    async def test_superseded_radio_refill_does_not_replay_finished_track(self) -> None:
+        """Bumping queue_generation during RADIO refill must not stream t1 twice."""
+        provider = _make_provider()
+        provider._yandex_provider = MagicMock()
+        client = YnisonClient(
+            SecretStr("test-token"),
+            YnisonDeviceInfo(provider._device_id, "Test player"),
+            AsyncMock(),
+            MagicMock(),
+        )
+        client.state = _make_ynison_state(
+            playable_list=[{"playable_id": "t1"}],
+            device_id=provider._device_id,
+        )
+        client.state.player_state["player_queue"]["entity_type"] = "RADIO"
+        client.state.player_state["player_queue"]["entity_id"] = "user:onyourwave"
+        socket = MagicMock(closed=False, send_str=AsyncMock())
+        client._ws = socket
+        client._connected = True
+        provider._ynison = client
+
+        refill_calls = 0
+
+        async def fake_replenish(
+            _entity_id: str,
+            _entity_type: str,
+            playable_list: list[dict[str, Any]],
+        ) -> list[dict[str, Any]] | None:
+            nonlocal refill_calls
+            refill_calls += 1
+            if refill_calls == 1:
+                # Simulate reconnect bumping queue_generation mid-refill.
+                client._reset_pending_queue()
+                return None
+            return [*playable_list, {"playable_id": "t2"}]
+
+        streamed: list[str] = []
+
+        async def fake_stream_track(
+            track_id: str,
+            seek_ms: int = 0,
+            session_params: dict[str, Any] | None = None,
+        ) -> Any:
+            del seek_ms, session_params
+            streamed.append(track_id)
+            yield b"\x00\x00\x00\x00"
+            if track_id == "t2":
+                provider._playback.request_stop(StopReason.PAUSE)
+
+        async def fake_wait_for_track_change(
+            _old_track_id: str,
+            _baseline: Any,
+            _timeout: float = 30.0,
+        ) -> bool:
+            # Server confirms the published RADIO advance to t2.
+            client.state = _make_ynison_state(
+                current_playable_index=1,
+                playable_list=[{"playable_id": "t1"}, {"playable_id": "t2"}],
+                device_id=provider._device_id,
+            )
+            client.state.player_state["player_queue"]["entity_type"] = "RADIO"
+            client.state.player_state["player_queue"]["entity_id"] = "user:onyourwave"
+            return True
+
+        _stub_attr(provider, "_replenish_radio_queue", fake_replenish)
+        _stub_attr(provider, "_stream_track", fake_stream_track)
+        _stub_attr(provider, "_wait_for_track_change", fake_wait_for_track_change)
+
+        chunks = [chunk async for chunk in provider.get_audio_stream(MagicMock())]
+        assert chunks
+        assert streamed == ["t1", "t2"]
+
+    async def test_peer_seek_during_radio_refill_is_not_overridden(self) -> None:
+        """A peer seek arriving during RADIO refill supersedes the queued advance."""
+        provider = _make_provider()
+        provider._yandex_provider = MagicMock()
+        client = YnisonClient(
+            SecretStr("test-token"),
+            YnisonDeviceInfo(provider._device_id, "Test player"),
+            AsyncMock(),
+            MagicMock(),
+        )
+        client.state = _make_ynison_state(
+            playable_list=[{"playable_id": "t1"}],
+            device_id=provider._device_id,
+        )
+        client.state.player_state["player_queue"]["entity_type"] = "RADIO"
+        client.state.player_state["player_queue"]["entity_id"] = "user:onyourwave"
+        socket = MagicMock(closed=False, send_str=AsyncMock())
+        client._ws = socket
+        client._connected = True
+        provider._ynison = client
+
+        async def replenish_with_peer_seek(
+            _entity_id: str,
+            _entity_type: str,
+            playable_list: list[dict[str, Any]],
+        ) -> list[dict[str, Any]]:
+            peer = {"device_id": "peer", "version": "9", "timestamp_ms": "0"}
+            client._parse_state(
+                {
+                    "player_state": {
+                        "status": {
+                            "progress_ms": "15000",
+                            "duration_ms": "120000",
+                            "paused": False,
+                            "version": peer,
+                        }
+                    }
+                }
+            )
+            return [*playable_list, {"playable_id": "t2"}]
+
+        _stub_attr(provider, "_replenish_radio_queue", replenish_with_peer_seek)
+
+        outcome = await provider._signal_track_completion()
+        assert outcome == "superseded"
+        # Only the initial end-of-track status was sent; no queue-advance frame.
+        sent_payloads = [call.args[0] for call in socket.send_str.call_args_list]
+        assert not any("update_player_state" in payload for payload in sent_payloads)
+
+    async def test_local_seek_while_completion_waits_supersedes_it(self) -> None:
+        """An explicit local seek while completion awaits the lock supersedes completion."""
+        provider = _make_provider()
+        client = YnisonClient(
+            SecretStr("test-token"),
+            YnisonDeviceInfo(provider._device_id, "Test player"),
+            AsyncMock(),
+            MagicMock(),
+        )
+        client.state = _make_ynison_state(
+            playable_list=[{"playable_id": "t1"}, {"playable_id": "t2"}]
+        )
+        socket = MagicMock(closed=False, send_str=AsyncMock())
+        client._ws = socket
+        client._connected = True
+        provider._ynison = client
+        baseline = client.navigation_baseline()
+
+        await provider._queue_navigation_lock.acquire()
+        completion = asyncio.create_task(provider._signal_track_completion(baseline=baseline))
+        await asyncio.sleep(0)
+
+        await provider._on_seek(15)
+        provider._queue_navigation_lock.release()
+
+        assert await completion == "superseded"
+        sent_payloads = [call.args[0] for call in socket.send_str.call_args_list]
+        assert not any("update_player_state" in payload for payload in sent_payloads)
+
 
 class TestStableOnlySource:
     """Persisted dynamic settings must not re-enable removed playback behavior."""
