@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.0] - 2026-12-09
+
+### Changed
+
+- Simplified internal queue editing and Ynison client methods to retain only the
+  active WebSocket playback, volume, and queue paths.
+- Wait for Ynison reconnection asynchronously via an event instead of polling,
+  and cancel any prior message-loop task cleanly before replacing the socket.
+- Wave/radio replenishment now respects API rate limits, extracts wave session
+  identifiers from wave queue payloads when available, and attaches returned
+  batch identifiers to appended tracks.
+
+### Removed
+
+- Experimental gRPC transport, generated protocol bindings, the experimental
+  transport advanced setting, and the `grpcio` / `protobuf` runtime dependencies;
+  WebSocket is now the sole Ynison transport.
+
+### Fixed
+
+- Volume synchronization now resolves the connected player identifier on
+  startup, avoids stale directional locks when returning to a previous level,
+  ignores self-authored volume echoes by device identity, and resets tracked
+  volume state when playback clears.
+- Strict queue mutations now wait briefly for an in-flight Ynison reconnect
+  before failing, and redirector payloads with an empty or missing session
+  identifier no longer raise on parsing.
+- Cached stream details are evicted when audio streaming fails mid-playback,
+  failed player source selection rolls back the pending consumer claim,
+  in-flight radio prefetch failures fall back cleanly to direct replenishment,
+  and stream metadata preserves fractional track durations and clears stale
+  titles on untitled tracks.
+
 ## [4.5.0] - 2026-12-09
 
 ### Added

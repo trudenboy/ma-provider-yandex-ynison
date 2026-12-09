@@ -10,6 +10,11 @@ feature_id:
 
 ## Problem Statement
 
+> **Status note (v4.6.0):** The optional gRPC transport and generated proto
+> bindings were removed in v4.6.0 in favor of the WebSocket gateway to avoid
+> heavy binary dependencies (`grpcio` / `protobuf`) and transport-specific issues
+> on long queues.
+
 The stable plugin talks to Ynison through the WebSocket gateway. The official
 Android client uses the native gRPC services on
 `ynison.music.yandex.net:443`, and an earlier experimental branch only bridged
