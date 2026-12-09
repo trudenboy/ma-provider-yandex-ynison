@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.5.0] - 2026-12-09
+
+### Added
+
+- An optional native gRPC transport for Ynison, disabled by default and
+  selectable in the advanced provider settings; WebSocket remains the default.
+  It speaks the same device and queue protocol as the official Android
+  application.
+- Volume synchronization over Ynison: the device advertises a 100-step volume
+  slider, changes made in Music Assistant reach Yandex Music, and volume changes
+  made from the Yandex Music app reach the streaming player.
+
+### Changed
+
+- Device registration now advertises playback capabilities, volume granularity
+  and the current volume, and a full-state update can report that this device is
+  playing.
+- The native gRPC client covers every request type in the Ynison schema,
+  including queue injection, end-of-video synchronization and response
+  device/session parsing.
+
 ## [4.4.13] - 2026-12-08
 
 ### Fixed
