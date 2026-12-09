@@ -144,17 +144,15 @@ provider adopts a newer Music Assistant API.
 
 ## Protocol notes
 
-Ynison exposes gRPC services. The default client uses the JSON-over-WebSocket
-gateway in the same gRPC-like service layout; an experimental advanced setting
-switches to the native gRPC transport used by the official mobile application.
-Both first request a redirect ticket and then open the state service. Ynison is
-not a public stable API, so server-side protocol changes can require provider
-updates.
+The provider uses Yandex Music's Ynison JSON-over-WebSocket gateway: it first
+requests a redirect ticket and then opens the state service WebSocket. Ynison
+is not a public stable API, so server-side protocol changes can require
+provider updates.
 
-The native transport follows the official request shape, including device
-capabilities, volume, active-device and queue updates. Yandex can still reject
-Ynison connections for an account with a temporary `500140000` response and a
-`go-away` window; the provider honours that window and does not retry inside it.
+Device registration includes capabilities and volume synchronization
+(`UpdateVolumeInfo`). Yandex can temporarily reject Ynison connections for an
+account with a `500140000` response and a `go-away` window; the provider
+honours that window and does not retry inside it.
 
 ## License
 

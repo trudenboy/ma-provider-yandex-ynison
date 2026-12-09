@@ -81,9 +81,7 @@ per-track ffmpeg → session-fixed PCM → Music Assistant player
 | `provider/playback_session.py` | Source claim, stream cursor, restart and stop requests with reasons, echo grace window |
 | `provider/reconnect_policy.py` | Pure reconnect timing: ladders, go-away, retryable statuses, idle retry |
 | `provider/queue_model.py` | Pure queue view and edits: navigation, index moves, appends with the 200-item window, repeat, shuffle |
-| `provider/ynison_client.py` | Ynison transport, state parsing, echo/relay classification, status reporter, queue commands, strict sends |
-| `provider/grpc_transport.py` | Native gRPC redirect/state transport, metadata, protobuf-JSON bridge |
-| `provider/ynison_proto/` | Generated schema for the Ynison services and messages |
+| `provider/ynison_client.py` | Ynison WebSocket transport, state parsing, echo/relay classification, status reporter, queue commands, strict sends |
 | `provider/streaming.py` | PCM profiles, probe arguments, and fresh format factory |
 | `provider/protocols.py` | Structural subset required from `yandex_music` |
 | `provider/constants.py` | URLs, keys, defaults, timeouts, and protocol errors |
@@ -175,7 +173,7 @@ track is never advanced accidentally.
 
 ## Ynison transport and recovery
 
-The default transport performs:
+The WebSocket transport performs:
 
 1. redirector WebSocket authentication;
 2. ticket/session extraction;
@@ -184,32 +182,20 @@ The default transport performs:
 5. passive-event muting request;
 6. message-loop state dispatch.
 
-The optional native transport (disabled by default; opt-in via
-`ynison_transport` under advanced settings) performs the same sequence through
-gRPC: `GetRedirectToYnison` on `ynison.music.yandex.net:443` followed by the
-bidi `PutYnisonState` stream. `GrpcStateSocket` presents that stream like the
-aiohttp WebSocket, so the message loop, echo detection, reconnect policy and
-queue code stay transport-agnostic. The client carries `Ynison-Device-Info`
-(base64 device header), device id, redirect ticket and session id as call
-metadata. The official schema ships in `provider/ynison_proto/`; every
-`PutYnisonStateRequest` oneof variant is supported, including full state,
-active device, status, player state, volume, queue injection, session params,
-volume info and EOV sync. `UpdateFullState` carries the device capabilities,
-volume info, active flag and an optional EOV request. Device registration
-advertises a 100-step volume slider; `UpdateVolumeInfo` is sent for local
-volume changes and peer volume is applied once with an echo guard. WebSocket
-remains the default.
+Device registration advertises a 100-step volume slider; `UpdateVolumeInfo` is
+sent for local volume changes and peer volume is applied once with an echo
+guard (matching author `version.device_id` and sent/applied watermarks).
 
-Transient `500140000` responses with a `go-away` window are honoured identically
-by both transports.
+Transient `500140000` responses with a `go-away` window hold the next dial
+until the window expires.
 
 Reconnect timing lives in `ReconnectPolicy` and follows the official client:
 1, 5 and 30 second delays without jitter, or the server's `ynison-backoff-millis`
 ladder; a `ynison-go-away-for-seconds` response ends the session and holds the
 next dial for exactly that window (within one process; it is not persisted).
 The ladder restarts when the error kind changes (server code vs. transport) and
-after the first healthy state message. An exhausted ladder, or a gRPC status the
-official client does not retry (anything but 8/10/14), waits 300 seconds. The
+after the first healthy state message. An exhausted ladder, or a non-retryable
+error status, waits 300 seconds. The
 redirector's `keep_alive_params` set the WebSocket heartbeat (at least 5 s).
 Only one reconnect task may exist. Strict
 sends raise `YnisonSendError` for user commands and delivery-critical queue
