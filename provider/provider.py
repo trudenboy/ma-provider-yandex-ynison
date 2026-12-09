@@ -723,13 +723,8 @@ class YandexYnisonProvider(PluginProvider):
         self._playback.claim(owner_player_id, consumer_player_id, stream_session_id)
         self.logger.debug("Active player set to: %s", consumer_player_id)
         self._publish_source_options(owner_player_id)
-        owner_volume = self._player_volume(owner_player_id)
-        if (
-            self._ynison is not None
-            and owner_volume is not None
-            and await self._ynison.update_volume_info(owner_volume)
-        ):
-            self._last_volume_sent = owner_volume
+        if (owner_volume := self._player_volume(owner_player_id)) is not None:
+            await self._publish_volume(owner_volume)
 
     async def on_source_unselected(
         self, source_id: str, owner_player_id: str, stream_session_id: str
@@ -748,11 +743,7 @@ class YandexYnisonProvider(PluginProvider):
         level = max(0, min(100, volume))
         if level in (self._last_volume_sent, self._last_volume_applied):
             return
-        try:
-            if await self._ynison.update_volume_info(level):
-                self._last_volume_sent = level
-        except YnisonSendError:
-            self.logger.debug("Failed to publish Ynison volume %d", level, exc_info=True)
+        await self._publish_volume(level)
 
     async def _wait_for_track_change(
         self,
@@ -1489,7 +1480,19 @@ class YandexYnisonProvider(PluginProvider):
         if not player_id or (player := self.mass.players.get_player(player_id)) is None:
             return None
         volume = player.volume_level
-        return int(volume) if volume is not None else None
+        if isinstance(volume, (int, float)) and not isinstance(volume, bool):
+            return int(volume)
+        return None
+
+    async def _publish_volume(self, level: int) -> None:
+        """Publish a player volume level (0..100) to Ynison, ignoring transient send failures."""
+        if self._ynison is None:
+            return
+        try:
+            if await self._ynison.update_volume_info(level):
+                self._last_volume_sent = level
+        except YnisonSendError:
+            self.logger.debug("Failed to publish Ynison volume %d", level, exc_info=True)
 
     async def _apply_device_volume(self, state: YnisonState, is_our_device: bool) -> None:
         """Apply a peer-authored volume change for this Ynison device to MA."""

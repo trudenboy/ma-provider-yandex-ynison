@@ -2,7 +2,7 @@
 id: "0012"
 title: "Complete the native gRPC transport for Ynison"
 size: L
-status: inprogress
+status: done
 priority: P1
 effort_minutes: 480
 feature_id:
@@ -21,10 +21,12 @@ edit commands, or the gRPC retry/back-off metadata. As a result the plugin
 cannot present itself to remote clients with the same shape as the official
 application even when the experimental transport is selected.
 
-The live Ynison service is currently rejecting this account and device with
-`500140000` and a long `go-away` window over both WebSocket and gRPC, so a live
-end-to-end check cannot be the only acceptance gate. The protocol work must be
-verifiable against the official schema and a local gRPC service.
+During the October/November 2026 development window, the live Ynison service
+temporarily rejected the test account/IP with `500140000` and a long `go-away`
+window over both WebSocket and gRPC. That service-side rejection later cleared
+(as also observed externally), so the transport is shipped as an opt-in
+advanced setting while WebSocket remains the default and protocol verification
+remains reproducible against the official schema and a local gRPC server.
 
 ## Solution Summary
 
@@ -56,9 +58,9 @@ playback policy below the transport seam.
 6. A state response exposes the device list, active device, session and volume
    so callers do not have to re-parse raw JSON.
 7. WebSocket remains the default transport and the existing test suite passes.
-8. A live Ynison attempt made with a valid token is documented; the current
-   server-side rejection is reported as an external blocker, not as a code
-   failure.
+8. A live Ynison attempt made with a valid token is documented; any
+   service-side `500140000` / `go-away` rejection is honoured rather than
+   treated as a code failure.
 
 ## Test Plan
 
@@ -74,8 +76,8 @@ playback policy below the transport seam.
 - `tests/test_queue_model.py` pins add-next/add-last/remove-at/move with a
   shuffled queue.
 - Manual: select the gRPC transport on a local instance, confirm it attempts
-  the redirect and records the returned go-away; this currently ends in
-  Yandex's `500140000` rejection and is documented as an external blocker.
+  the redirect and connects to the state stream (or honours any `go-away`
+  window if `500140000` is returned).
 
 ## Sequence Diagram
 

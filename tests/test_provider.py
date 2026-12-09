@@ -2917,6 +2917,7 @@ def _mock_ynison(
     mock.report_status = AsyncMock()
     mock.estimated_progress_ms.side_effect = lambda: mock.state.progress_ms
     mock.update_player_state = AsyncMock()
+    mock.update_volume_info = AsyncMock(return_value=False)
     mock.pending_navigation_baseline.return_value = None
 
     _wire_queue_mutation(mock)

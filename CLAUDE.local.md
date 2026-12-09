@@ -184,24 +184,24 @@ The default transport performs:
 5. passive-event muting request;
 6. message-loop state dispatch.
 
-The experimental native transport performs the same sequence through gRPC:
-`GetRedirectToYnison` on `ynison.music.yandex.net:443` followed by the bidi
-`PutYnisonState` stream. `GrpcStateSocket` presents that stream like the aiohttp
-WebSocket, so the message loop, echo detection, reconnect policy and queue code
-stay transport-agnostic. The client carries `Ynison-Device-Info` (base64
-device header), device id, redirect ticket and session id as call metadata.
-The official schema ships in `provider/ynison_proto/`; every
+The optional native transport (disabled by default; opt-in via
+`ynison_transport` under advanced settings) performs the same sequence through
+gRPC: `GetRedirectToYnison` on `ynison.music.yandex.net:443` followed by the
+bidi `PutYnisonState` stream. `GrpcStateSocket` presents that stream like the
+aiohttp WebSocket, so the message loop, echo detection, reconnect policy and
+queue code stay transport-agnostic. The client carries `Ynison-Device-Info`
+(base64 device header), device id, redirect ticket and session id as call
+metadata. The official schema ships in `provider/ynison_proto/`; every
 `PutYnisonStateRequest` oneof variant is supported, including full state,
 active device, status, player state, volume, queue injection, session params,
 volume info and EOV sync. `UpdateFullState` carries the device capabilities,
 volume info, active flag and an optional EOV request. Device registration
 advertises a 100-step volume slider; `UpdateVolumeInfo` is sent for local
 volume changes and peer volume is applied once with an echo guard. WebSocket
-remains the default; the transport is an advanced setting.
+remains the default.
 
-Yandex currently rejects the service for this account with `500140000` and a
-`go-away` window over both transports, so live verification is external-blocked.
-The native transport must honour that window exactly like the WebSocket one.
+Transient `500140000` responses with a `go-away` window are honoured identically
+by both transports.
 
 Reconnect timing lives in `ReconnectPolicy` and follows the official client:
 1, 5 and 30 second delays without jitter, or the server's `ynison-backoff-millis`

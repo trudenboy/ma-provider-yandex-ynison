@@ -16,13 +16,14 @@ import base64
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
 import grpc
 from google.protobuf import json_format
 from music_assistant_models.errors import LoginFailed
+
+from music_assistant.helpers.datetime import now
 
 if TYPE_CHECKING:
     from google.protobuf.message import Message
@@ -95,7 +96,7 @@ def build_metadata(
         ("ynison-device-id", device_id),
         ("ynison-device-info", base64.b64encode(header.SerializeToString()).decode().rstrip("=")),
         ("accept-language", accept_language),
-        ("x-yandex-music-client-now", datetime.now().astimezone().isoformat(timespec="seconds")),
+        ("x-yandex-music-client-now", now().isoformat(timespec="seconds")),
         ("x-yandex-music-content-type", "adult"),
     ]
     if redirect_ticket is not None:
