@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.1] - 2026-12-10
+
+### Fixed
+
+- Keep passing the station identifier rather than the Ynison wave session
+  identifier when replenishing radio/wave queues so My Wave and other stations
+  refill reliably without leaking wave state.
+- Ignore unsupported volume-control errors on players without volume control so
+  incoming volume updates from Yandex Music cannot interrupt playback
+  activation.
+
 ## [4.6.0] - 2026-12-09
 
 ### Changed
