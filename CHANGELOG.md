@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.7.0] - 2026-12-11
+
+### Added
+
+- Continue My Wave queues from the native Ynison session when the app's
+  recommended list is empty, instead of opening a separate station rotor
+  session.
+
 ## [4.6.6] - 2026-12-11
 
 ### Fixed
