@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 
 - A queue append or trim that only shifts the index of the already playing
   track no longer restarts that track from the beginning.
+- Radio queue refills append the complete deduplicated rotor batch again; the
+  one-track limit and its remainder buffer introduced in 4.6.4 are removed.
 
 ## [4.6.5] - 2026-12-11
 
