@@ -11,6 +11,8 @@ All notable changes to this project will be documented in this file.
   track that was just selected.
 - Background prefetch stays suppressed after a manual next until the selected
   track is actually playing, so the append cannot reindex and restart it.
+- Prefetch no longer starts on the zero-progress frame of a track change,
+  including a next issued from the Yandex Music app.
 
 ## [4.6.6] - 2026-12-11
 

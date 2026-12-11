@@ -1180,6 +1180,7 @@ class YandexYnisonProvider(PluginProvider):
                 playable_list,
                 entity_id,
                 entity_type,
+                progress_ms=state.progress_ms,
             )
             await self._activate_playback(state)
         elif is_our_device and state.is_paused:
@@ -2063,6 +2064,15 @@ class YandexYnisonProvider(PluginProvider):
         if new_track and new_track != self._playback.track_id:
             self._defer_prefetch_until_track_change = False
 
+    def _defer_prefetch_for_progress(self, progress_ms: int | None) -> bool:
+        """Return whether this is the unstable first frame of a track change."""
+        if progress_ms != 0:
+            return False
+        # A track-change frame reports zero progress and often carries a new
+        # current index. Appending here shifts that index and restarts the track.
+        self.logger.debug("Prefetch deferred on a zero-progress track-change frame")
+        return True
+
     def _recent_recommended_ids(self, entity_id: str) -> set[str]:
         """Return the recommended ids already appended for this station."""
         if entity_id != self._recommended_entity:
@@ -2076,11 +2086,14 @@ class YandexYnisonProvider(PluginProvider):
         playable_list: list[dict[str, Any]],
         entity_id: str,
         entity_type: str,
+        progress_ms: int | None = None,
     ) -> None:
         """Kick off background prefetch when nearing the end of the queue."""
         if entity_type not in RADIO_ENTITY_TYPES:
             return
         if not self._yandex_provider or not playable_list:
+            return
+        if self._defer_prefetch_for_progress(progress_ms):
             return
         # second-to-last or last — trigger prefetch near end of queue
         if current_index < len(playable_list) - 2:

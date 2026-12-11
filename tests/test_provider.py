@@ -1912,6 +1912,37 @@ class TestYnisonStateHandling:
         assert provider._prefetch_task is None
         mock_ynison.update_player_state.assert_not_awaited()
 
+    async def test_prefetch_skips_the_zero_progress_track_change_frame(self) -> None:
+        """The first frame after a track change must not append immediately."""
+        provider = _make_provider()
+        mock_ynison = _mock_ynison()
+        mock_ynison.device_id = provider._device_id
+        mock_ynison.connected = True
+        playable_list = [
+            {"playable_id": "t1", "from": "src"},
+            {"playable_id": "t2", "from": "src"},
+            {"playable_id": "t3", "from": "src"},
+            {"playable_id": "t4", "from": "src"},
+        ]
+        mock_ynison.state.active_device_id = provider._device_id
+        mock_ynison.state.player_state["player_queue"] = {
+            "current_playable_index": 2,
+            "playable_list": playable_list,
+            "entity_id": "user:onyourwave",
+            "entity_type": "RADIO",
+            "version": make_version_block(provider._device_id),
+            "queue": {"wave_queue": {"recommended_playable_list": [{"playable_id": "t5"}]}},
+        }
+        provider._ynison = mock_ynison
+        provider._yandex_provider = MagicMock(available=True)
+        provider._yandex_provider.get_rotor_station_tracks = AsyncMock()
+
+        provider._maybe_prefetch(2, playable_list, "user:onyourwave", "RADIO", progress_ms=0)
+
+        assert provider._prefetch_task is None
+        provider._yandex_provider.get_rotor_station_tracks.assert_not_awaited()
+        mock_ynison.update_player_state.assert_not_awaited()
+
     async def test_prefetch_waits_for_pending_navigation(self) -> None:
         """A manual next must be confirmed before a prefetch can append."""
         provider = _make_provider()
