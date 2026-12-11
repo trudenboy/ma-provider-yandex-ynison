@@ -2703,6 +2703,25 @@ class TestRadioReplenishmentLimit:
             "station1", queue="logical-tail"
         )
 
+    async def test_current_track_is_not_reappended_from_a_rotor_batch(self) -> None:
+        """A stale cursor/copy of the current track is never appended again."""
+        provider = _make_provider()
+        provider._yandex_provider = MagicMock(available=True)
+        provider._yandex_provider.get_rotor_station_tracks = AsyncMock(
+            return_value=([_prefetch_track("current"), _prefetch_track("fresh")], "batch")
+        )
+        client = MagicMock()
+        client.queue_generation = 0
+        client.state.current_track_id = "current"
+        provider._ynison = client
+
+        result = await provider._replenish_radio_queue(
+            "station1", "RADIO", [{"playable_id": "old"}], limit=1
+        )
+
+        assert result is not None
+        assert [item["playable_id"] for item in result] == ["old", "fresh"]
+
 
 class TestRadioReplenishmentErrors:
     """Radio queue fallback owns typed MA failures only."""

@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
   peer edit no longer causes the same next track to be fetched and added again.
 - Recommended items already appended for the current station are not appended
   again while the server keeps returning the same recommended window.
+- Rotor fallback also excludes the currently playing track, so a stale queue
+  entry cannot be appended again.
 
 ## [4.6.4] - 2026-12-11
 

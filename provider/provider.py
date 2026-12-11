@@ -2445,7 +2445,11 @@ class YandexYnisonProvider(PluginProvider):
             self.logger.warning("No tracks returned for station %s", entity_id)
             return None
 
-        existing_ids = [str(item.get("playable_id", "")) for item in playable_list]
+        existing_ids = {str(item.get("playable_id", "")) for item in playable_list}
+        if last_track_id:
+            existing_ids.add(str(last_track_id))
+        if client and client.state.current_track_id:
+            existing_ids.add(str(client.state.current_track_id))
         fetched_ids = [str(getattr(track, "id", "")) for track in tracks]
         seen_ids = set(existing_ids)
         unique_tracks: list[Any] = []
@@ -2458,9 +2462,11 @@ class YandexYnisonProvider(PluginProvider):
             seen_ids.add(track_id)
             unique_tracks.append(track)
         self.logger.debug(
-            "Rotor fallback for %s: cursor=%s fetched=%d unique=%d duplicates=%d batch=%s",
+            "Rotor fallback for %s: cursor=%s current=%s fetched=%d unique=%d "
+            "duplicates=%d batch=%s",
             entity_id,
             last_track_id,
+            client.state.current_track_id if client else None,
             len(fetched_ids),
             len(unique_tracks),
             len(duplicates),
