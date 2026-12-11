@@ -19,6 +19,7 @@ from provider.queue_model import (
     set_index,
     set_repeat,
     set_shuffle,
+    wave_session_id,
 )
 
 
@@ -339,3 +340,38 @@ def test_recommended_playable_items_fill_required_fields() -> None:
 def test_recommended_playable_items_empty_without_wave_list() -> None:
     """Old or non-wave queues simply yield no recommended items."""
     assert recommended_playable_items({"playable_list": []}, set()) == []
+
+
+def test_wave_session_id_reads_nested_wave_session() -> None:
+    """The native rotor session id is read from the wave queue options."""
+    queue = {
+        "queue": {
+            "wave_queue": {
+                "entity_options": {
+                    "wave_entity_optional": {"session_id": "session-1"},
+                }
+            }
+        }
+    }
+
+    assert wave_session_id(queue) == "session-1"
+
+
+def test_wave_session_id_absent_or_empty() -> None:
+    """Missing, malformed or empty wave sessions yield None."""
+    assert wave_session_id({}) is None
+    assert wave_session_id({"queue": {"wave_queue": {}}}) is None
+    assert (
+        wave_session_id({"queue": {"wave_queue": {"entity_options": {"wave_entity_optional": {}}}}})
+        is None
+    )
+    assert (
+        wave_session_id(
+            {
+                "queue": {
+                    "wave_queue": {"entity_options": {"wave_entity_optional": {"session_id": ""}}}
+                }
+            }
+        )
+        is None
+    )

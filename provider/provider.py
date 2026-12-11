@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import random
 import time
+from collections import deque
 from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Mapping
 from contextlib import aclosing, suppress
 from dataclasses import dataclass
@@ -75,6 +76,7 @@ from .queue_model import (
     radio_items,
     recommended_playable_items,
     repeat_from_ynison,
+    wave_session_id,
 )
 from .streaming import (
     PCM_LOSSLESS_PARAMS,
@@ -232,6 +234,10 @@ class YandexYnisonProvider(PluginProvider):
         self._last_player_update_time: float = 0.0
         self._prefetched_list: list[dict[str, Any]] | None = None
         self._prefetched_queue_generation: int | None = None
+        self._wave_pending: deque[dict[str, Any]] = deque(maxlen=20)
+        self._wave_pending_generation: int | None = None
+        self._wave_session_id: str | None = None
+        self._wave_latest_batch_id: str | None = None
         self._queue_navigation_lock = asyncio.Lock()
         self._prefetch_task: asyncio.Task[Any] | None = None
         self._normalized_params: dict[str, Any] = PCM_LOSSY_PARAMS
@@ -2036,6 +2042,83 @@ class YandexYnisonProvider(PluginProvider):
             self._command_idempotency.pop(("on_pause", None), None)
             raise PlayerCommandFailed("Ynison send failed") from exc
 
+    def _sync_wave_session(self, snapshot: Mapping[str, Any], generation: int) -> str | None:
+        """Bind the pending wave buffer to the current session and generation."""
+        session_id = wave_session_id(snapshot)
+        if generation != self._wave_pending_generation or session_id != self._wave_session_id:
+            self._wave_pending.clear()
+            self._wave_pending_generation = generation
+            self._wave_session_id = session_id
+            self._wave_latest_batch_id = None
+        return session_id
+
+    def _wave_session_api_available(self) -> bool:
+        """Return whether the linked provider exposes the session-aware API."""
+        return self._yandex_provider is not None and callable(
+            getattr(self._yandex_provider, "get_rotor_session_tracks", None)
+        )
+
+    async def _append_pending_wave_item(self, client: YnisonClient, generation: int) -> bool:
+        """Publish one buffered native session item, skipping stale ids."""
+        fresh = client.queue_snapshot()
+        existing = {
+            str(item.get("playable_id", ""))
+            for item in fresh.get("playable_list", [])
+            if isinstance(item, dict)
+        }
+        while self._wave_pending:
+            item = self._wave_pending.popleft()
+            playable_id = str(item.get("playable_id", ""))
+            if not playable_id or playable_id in existing:
+                continue
+            expanded = [*(fresh.get("playable_list") or []), item]
+            self.logger.debug("Appending buffered wave session item %s", playable_id)
+            await self._update_queue_list(expanded, expected_generation=generation)
+            return True
+        return False
+
+    async def _prefetch_wave_session(
+        self, client: YnisonClient, generation: int, origin: str
+    ) -> None:
+        """Fetch the next native session batch and publish one unseen item."""
+        session_id = self._wave_session_id
+        current_track_id = client.state.current_track_id
+        if (
+            not session_id
+            or not current_track_id
+            or not self._yandex_provider
+            or not self._wave_session_api_available()
+        ):
+            return
+        try:
+            tracks, batch_id, ended = await self._yandex_provider.get_rotor_session_tracks(
+                session_id, current_track_id
+            )
+        except (MusicAssistantError, aiohttp.ClientError, TimeoutError) as err:
+            self.logger.warning("Wave session fetch failed: %s", err)
+            return
+        if self._ynison is not client or client.queue_generation != generation:
+            return
+        new_items = radio_items(tracks, origin, batch_id=batch_id)
+        existing = {
+            str(item.get("playable_id", ""))
+            for item in client.queue_snapshot().get("playable_list", [])
+            if isinstance(item, dict)
+        }
+        existing.update(str(item.get("playable_id", "")) for item in self._wave_pending)
+        for item in new_items:
+            playable_id = str(item.get("playable_id", ""))
+            if not playable_id or playable_id in existing:
+                continue
+            self._wave_pending.append(item)
+            existing.add(playable_id)
+        if batch_id:
+            self._wave_latest_batch_id = batch_id
+        if ended:
+            self.logger.debug("Wave rotor session %s ended", session_id)
+        if not await self._append_pending_wave_item(client, generation):
+            self.logger.debug("Wave rotor session %s returned no new items", session_id)
+
     def _maybe_prefetch(
         self,
         current_index: int,
@@ -2118,6 +2201,22 @@ class YandexYnisonProvider(PluginProvider):
             )
             self._prefetch_task = self._spawn(
                 _do_recommended_append(),
+                task_name=f"ynison_prefetch_{self.instance_id}",
+            )
+            return
+
+        session_id = self._sync_wave_session(snapshot, generation)
+        if self._wave_pending:
+            self._prefetch_task = self._spawn(
+                self._append_pending_wave_item(client, generation),
+                task_name=f"ynison_prefetch_{self.instance_id}",
+            )
+            return
+        if session_id and self._wave_session_api_available():
+            origin = playable_list[-1].get("from", "") if playable_list else ""
+            self.logger.debug("Using wave rotor session %s", session_id)
+            self._prefetch_task = self._spawn(
+                self._prefetch_wave_session(client, generation, origin),
                 task_name=f"ynison_prefetch_{self.instance_id}",
             )
             return

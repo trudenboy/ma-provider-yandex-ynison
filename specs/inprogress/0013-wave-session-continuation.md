@@ -2,7 +2,7 @@
 id: "0013"
 title: "Continue a Ynison wave from its rotor session"
 size: L
-status: todo
+status: inprogress
 priority: P1
 effort_minutes: 480
 feature_id:
