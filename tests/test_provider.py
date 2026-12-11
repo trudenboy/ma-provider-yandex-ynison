@@ -4467,6 +4467,31 @@ class TestActivatePlayback:
         assert play_media_calls, "play_media must fire even without stop event"
         assert provider._playback.externally_paused is False  # cleared by _activate_playback
 
+    async def test_same_track_reindex_after_append_does_not_restart(self) -> None:
+        """An append that shifts the index is the same track occurrence."""
+        provider = _make_provider()
+        provider._playback.track_id = "track1"
+        provider._playback.index = 4
+        provider._playback.progress_ms = 10_000
+        provider._expect_reindex_after_append = True
+
+        player = MagicMock()
+        player.player_id = "player1"
+        provider.mass.players.all_players.return_value = [player]
+        provider.mass.players.get_player.return_value = player
+
+        state = _make_ynison_state(
+            progress_ms=10_000,
+            current_playable_index=5,
+            playable_list=[{"playable_id": "track1"}] * 6,
+        )
+
+        await provider._activate_playback(state)
+
+        assert provider._playback.index == 5
+        assert not provider._playback.restart_requested()
+        assert provider._expect_reindex_after_append is False
+
     async def test_index_only_reindex_of_same_track_does_not_restart(self) -> None:
         """A queue append/trim shifting the index is not a new track occurrence."""
         provider = _make_provider()

@@ -234,6 +234,7 @@ class YandexYnisonProvider(PluginProvider):
         self._prefetched_list: list[dict[str, Any]] | None = None
         self._prefetched_queue_generation: int | None = None
         self._wave_session_id: str | None = None
+        self._expect_reindex_after_append = False
         # Unpublished tracks from the last rotor fallback batch. Keyed by
         # station only: Ynison reindexes the queue on ordinary peer edits and
         # a generation key would discard the tail almost immediately.
@@ -1259,10 +1260,9 @@ class YandexYnisonProvider(PluginProvider):
         significant_change = False
         new_track = state.current_track_id
         new_index = state.current_index
-        queue_length = len(
-            state.player_state.get("player_queue", {}).get("playable_list", []) or []
-        )
-        reindexed = self._apply_reindexed_item(state, new_track, new_index, queue_length)
+        reindexed = self._apply_append_reindex(state, new_track, new_index)
+        if not reindexed:
+            reindexed = self._apply_reindexed_item(state, new_track, new_index)
         if (
             not reindexed
             and new_track
@@ -1318,10 +1318,7 @@ class YandexYnisonProvider(PluginProvider):
                             our_ms,
                         )
 
-        self._playback.queue_length = queue_length
-
-        # Update metadata from state
-        self._update_metadata(state)
+        self._sync_activation_state(state)
 
         # Always trigger player update on significant changes;
         # throttle regular updates to avoid UI churn (every 5 seconds).
@@ -1352,6 +1349,13 @@ class YandexYnisonProvider(PluginProvider):
                 and self._playback.owner_player_id is None
             ):
                 self._playback.consumer_player_id = None
+
+    def _sync_activation_state(self, state: YnisonState) -> None:
+        """Keep the queue length guard and AudioSource metadata in sync."""
+        self._playback.queue_length = len(
+            state.player_state.get("player_queue", {}).get("playable_list", []) or []
+        )
+        self._update_metadata(state)
 
     def _update_metadata(self, state: YnisonState) -> None:
         """Update AudioSource metadata from Ynison state."""
@@ -2555,14 +2559,40 @@ class YandexYnisonProvider(PluginProvider):
 
         return list(playable_list) + new_items
 
+    def _apply_append_reindex(
+        self, state: YnisonState, new_track: str | None, new_index: int
+    ) -> bool:
+        """Apply the expected index shift from our just-published queue append."""
+        if not self._expect_reindex_after_append:
+            return False
+        self._expect_reindex_after_append = False
+        if (
+            not new_track
+            or new_track != self._playback.track_id
+            or state.current_item_navigated
+            or self._playback.index < 0
+            or new_index == self._playback.index
+        ):
+            return False
+        self.logger.debug(
+            "Current item reindexed after append: %s index %d -> %d",
+            new_track,
+            self._playback.index,
+            new_index,
+        )
+        self._playback.index = new_index
+        return True
+
     def _apply_reindexed_item(
         self,
         state: YnisonState,
         new_track: str | None,
         new_index: int,
-        queue_length: int,
     ) -> bool:
         """Update the index of an item a queue append/trim merely reindexed."""
+        queue_length = len(
+            state.player_state.get("player_queue", {}).get("playable_list", []) or []
+        )
         if not new_track or new_track != self._playback.track_id:
             return False
         if state.current_item_navigated or self._playback.index < 0:
@@ -2645,6 +2675,8 @@ class YandexYnisonProvider(PluginProvider):
             await self._ynison.publish_items(expanded_list, expected_generation=expected_generation)
         except YnisonSendError, ResourceTemporarilyUnavailable:
             self.logger.warning("RADIO queue update dropped", exc_info=True)
+        else:
+            self._expect_reindex_after_append = True
 
     async def _on_next(self) -> None:
         """Handle next track command — signal track end so Yandex advances."""

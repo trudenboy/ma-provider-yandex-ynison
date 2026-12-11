@@ -10,6 +10,11 @@ All notable changes to this project will be documented in this file.
   recommended list is empty, instead of opening a separate station rotor
   session.
 
+### Fixed
+
+- A queue append that shifts the already playing track's index no longer
+  restarts that track from the beginning.
+
 ## [4.6.6] - 2026-12-11
 
 ### Fixed
