@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.2] - 2026-12-11
+
+### Fixed
+
+- Keep the audio source session working with current Music Assistant releases
+  by following the updated players controller audio source API.
+
 ## [4.6.1] - 2026-12-10
 
 ### Fixed
