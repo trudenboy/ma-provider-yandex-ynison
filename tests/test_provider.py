@@ -4473,7 +4473,7 @@ class TestActivatePlayback:
         provider._playback.track_id = "track1"
         provider._playback.index = 4
         provider._playback.progress_ms = 10_000
-        provider._expect_reindex_after_append = True
+        provider._append_reindex_until = 10**12
 
         player = MagicMock()
         player.player_id = "player1"
@@ -4490,7 +4490,7 @@ class TestActivatePlayback:
 
         assert provider._playback.index == 5
         assert not provider._playback.restart_requested()
-        assert provider._expect_reindex_after_append is False
+        assert provider._playback.index == 5
 
     async def test_index_only_reindex_of_same_track_does_not_restart(self) -> None:
         """A queue append/trim shifting the index is not a new track occurrence."""

@@ -234,7 +234,7 @@ class YandexYnisonProvider(PluginProvider):
         self._prefetched_list: list[dict[str, Any]] | None = None
         self._prefetched_queue_generation: int | None = None
         self._wave_session_id: str | None = None
-        self._expect_reindex_after_append = False
+        self._append_reindex_until = 0.0
         # Unpublished tracks from the last rotor fallback batch. Keyed by
         # station only: Ynison reindexes the queue on ordinary peer edits and
         # a generation key would discard the tail almost immediately.
@@ -2562,10 +2562,9 @@ class YandexYnisonProvider(PluginProvider):
     def _apply_append_reindex(
         self, state: YnisonState, new_track: str | None, new_index: int
     ) -> bool:
-        """Apply the expected index shift from our just-published queue append."""
-        if not self._expect_reindex_after_append:
+        """Apply an index shift expected shortly after our own queue append."""
+        if time.monotonic() >= self._append_reindex_until:
             return False
-        self._expect_reindex_after_append = False
         if (
             not new_track
             or new_track != self._playback.track_id
@@ -2676,7 +2675,7 @@ class YandexYnisonProvider(PluginProvider):
         except YnisonSendError, ResourceTemporarilyUnavailable:
             self.logger.warning("RADIO queue update dropped", exc_info=True)
         else:
-            self._expect_reindex_after_append = True
+            self._append_reindex_until = time.monotonic() + 5.0
 
     async def _on_next(self) -> None:
         """Handle next track command — signal track end so Yandex advances."""
