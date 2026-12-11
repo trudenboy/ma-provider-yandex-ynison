@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.4] - 2026-12-11
+
+### Fixed
+
+- Resume from the Yandex Music app after a pause now starts playback again
+  instead of reusing a stopped audio session.
+- Radio fallback keeps the rest of a fetched rotor batch for later queue
+  transitions instead of requesting a new batch for every track.
+
 ## [4.6.3] - 2026-12-11
 
 ### Fixed
