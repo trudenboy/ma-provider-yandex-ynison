@@ -2577,11 +2577,11 @@ class TestPCMNormalization:
         owner_a.get_audio_stream.assert_not_called()
 
 
-class TestRadioReplenishmentBatch:
-    """Rotor fallback appends the complete deduplicated batch."""
+class TestRadioReplenishmentLimit:
+    """Rotor fallback appends one unseen track per transition."""
 
-    async def test_appends_all_unique_tracks(self) -> None:
-        """Every unseen track from the fetched batch is appended."""
+    async def test_appends_only_the_first_unique_track(self) -> None:
+        """The fallback keeps the visible append to one track."""
         provider = _make_provider()
         provider._yandex_provider = MagicMock(available=True)
         tracks = [_prefetch_track(track_id) for track_id in ("new1", "new2", "new3")]
@@ -2590,16 +2590,11 @@ class TestRadioReplenishmentBatch:
         )
 
         result = await provider._replenish_radio_queue(
-            "station1", "RADIO", [{"playable_id": "old"}]
+            "station1", "RADIO", [{"playable_id": "old"}], limit=1
         )
 
         assert result is not None
-        assert [item["playable_id"] for item in result] == [
-            "old",
-            "new1",
-            "new2",
-            "new3",
-        ]
+        assert [item["playable_id"] for item in result] == ["old", "new1"]
 
 
 class TestRadioReplenishmentErrors:

@@ -2142,6 +2142,7 @@ class YandexYnisonProvider(PluginProvider):
                 entity_id,
                 entity_type,
                 playable_list,
+                limit=1,
             )
             if result and self._ynison is client and client.queue_generation == generation:
                 self._prefetched_list = result
@@ -2338,6 +2339,7 @@ class YandexYnisonProvider(PluginProvider):
                     entity_id,
                     entity_type,
                     playable_list,
+                    limit=1,
                 )
         if client.queue_generation != generation:
             return NavigationOutcome.SUPERSEDED
@@ -2359,6 +2361,7 @@ class YandexYnisonProvider(PluginProvider):
                 entity_id,
                 entity_type,
                 expanded,
+                limit=1,
             )
             if client.queue_generation != generation:
                 return NavigationOutcome.SUPERSEDED
@@ -2383,6 +2386,8 @@ class YandexYnisonProvider(PluginProvider):
         entity_id: str,
         entity_type: str,
         playable_list: list[dict[str, Any]],
+        *,
+        limit: int | None = None,
     ) -> list[dict[str, Any]] | None:
         """
         Fetch more tracks from Yandex Music API and return expanded playable_list.
@@ -2393,6 +2398,8 @@ class YandexYnisonProvider(PluginProvider):
         :param entity_id: Station or queue entity id.
         :param entity_type: Ynison entity type.
         :param playable_list: Current playable list the batch extends.
+        :param limit: Maximum number of unique tracks to append, or ``None``
+            for the complete deduplicated batch.
         """
         if not self._yandex_provider:
             self.logger.warning("No yandex_music provider available for radio replenishment")
@@ -2457,6 +2464,8 @@ class YandexYnisonProvider(PluginProvider):
             len(duplicates),
             batch_id,
         )
+        if limit is not None:
+            unique_tracks = unique_tracks[:limit]
         if not unique_tracks:
             self.logger.warning(
                 "Rotor batch for station %s only repeated tracks already in the queue",
