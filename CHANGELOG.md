@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.6] - 2026-12-11
+
+### Fixed
+
+- A queue append or trim that only shifts the index of the already playing
+  track no longer restarts that track from the beginning.
+
 ## [4.6.5] - 2026-12-11
 
 ### Fixed
