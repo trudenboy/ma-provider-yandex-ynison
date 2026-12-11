@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
   track no longer restarts that track from the beginning.
 - Radio queue refills append the complete deduplicated rotor batch again; the
   one-track limit and its remainder buffer introduced in 4.6.4 are removed.
+- Radio queue pagination uses the raw queued tail again; the logical-tail
+  cursor introduced in 4.6.5 is removed.
 
 ## [4.6.5] - 2026-12-11
 

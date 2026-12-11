@@ -72,7 +72,6 @@ from .queue_model import (
     RADIO_ENTITY_TYPES,
     NavigationOutcome,
     YnisonQueueView,
-    last_logical_playable_id,
     radio_items,
     recommended_playable_items,
     repeat_from_ynison,
@@ -2143,7 +2142,6 @@ class YandexYnisonProvider(PluginProvider):
                 entity_id,
                 entity_type,
                 playable_list,
-                cursor=last_logical_playable_id(snapshot),
             )
             if result and self._ynison is client and client.queue_generation == generation:
                 self._prefetched_list = result
@@ -2340,7 +2338,6 @@ class YandexYnisonProvider(PluginProvider):
                     entity_id,
                     entity_type,
                     playable_list,
-                    cursor=last_logical_playable_id(fresh_queue),
                 )
         if client.queue_generation != generation:
             return NavigationOutcome.SUPERSEDED
@@ -2362,7 +2359,6 @@ class YandexYnisonProvider(PluginProvider):
                 entity_id,
                 entity_type,
                 expanded,
-                cursor=last_logical_playable_id(fresh_queue),
             )
             if client.queue_generation != generation:
                 return NavigationOutcome.SUPERSEDED
@@ -2387,8 +2383,6 @@ class YandexYnisonProvider(PluginProvider):
         entity_id: str,
         entity_type: str,
         playable_list: list[dict[str, Any]],
-        *,
-        cursor: str | None = None,
     ) -> list[dict[str, Any]] | None:
         """
         Fetch more tracks from Yandex Music API and return expanded playable_list.
@@ -2399,8 +2393,6 @@ class YandexYnisonProvider(PluginProvider):
         :param entity_id: Station or queue entity id.
         :param entity_type: Ynison entity type.
         :param playable_list: Current playable list the batch extends.
-        :param cursor: Last playable id in logical playback order. When omitted,
-            the raw tail of ``playable_list`` is used for compatibility.
         """
         if not self._yandex_provider:
             self.logger.warning("No yandex_music provider available for radio replenishment")
@@ -2409,10 +2401,9 @@ class YandexYnisonProvider(PluginProvider):
         client = self._ynison
         generation = client.queue_generation if client else None
 
-        # Determine the last track ID for pagination. The raw tail is wrong
-        # under shuffle; callers pass the logical tail computed by the view.
-        last_track_id = cursor
-        if last_track_id is None and playable_list:
+        # Determine the last track ID for pagination from the raw queue tail.
+        last_track_id: str | None = None
+        if playable_list:
             last_track_id = playable_list[-1].get("playable_id")
 
         self.logger.info(
