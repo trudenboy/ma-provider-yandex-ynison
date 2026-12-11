@@ -234,6 +234,8 @@ class YandexYnisonProvider(PluginProvider):
         self._prefetched_list: list[dict[str, Any]] | None = None
         self._prefetched_queue_generation: int | None = None
         self._wave_session_id: str | None = None
+        self._wave_session_key: str | None = None
+        self._wave_appended: set[str] = set()
         self._append_reindex_until = 0.0
         # Unpublished tracks from the last rotor fallback batch. Keyed by
         # station only: Ynison reindexes the queue on ordinary peer edits and
@@ -2090,6 +2092,9 @@ class YandexYnisonProvider(PluginProvider):
             or not self._wave_session_api_available()
         ):
             return
+        if session_id != self._wave_session_key:
+            self._wave_session_key = session_id
+            self._wave_appended.clear()
         try:
             tracks, batch_id, ended = await self._yandex_provider.get_rotor_session_tracks(
                 session_id, current_track_id
@@ -2106,6 +2111,7 @@ class YandexYnisonProvider(PluginProvider):
         }
         if current_track_id:
             existing.add(str(current_track_id))
+        existing.update(self._wave_appended)
         item = next(
             (
                 candidate
@@ -2117,6 +2123,7 @@ class YandexYnisonProvider(PluginProvider):
         if item is None:
             self.logger.debug("Wave session %s returned no unseen track", session_id)
             return
+        self._wave_appended.add(str(item.get("playable_id", "")))
         expanded = [*(snapshot.get("playable_list") or []), item]
         self.logger.debug(
             "Appending wave session item %s from %s",

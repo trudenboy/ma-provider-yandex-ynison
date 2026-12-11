@@ -14,6 +14,8 @@ All notable changes to this project will be documented in this file.
 
 - A queue append that shifts the already playing track's index no longer
   restarts that track from the beginning.
+- A lagging session cursor no longer appends the same native session item
+  twice.
 
 ## [4.6.6] - 2026-12-11
 

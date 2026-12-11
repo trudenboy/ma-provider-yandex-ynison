@@ -1913,6 +1913,30 @@ class TestYnisonStateHandling:
         sent_ids = [item["playable_id"] for item in sent_state["player_queue"]["playable_list"]]
         assert sent_ids == ["t1", "t2", "t3", "t4", "t5"]
 
+    async def test_session_prefetch_does_not_reappend_the_same_item(self) -> None:
+        """The session cursor can lag; the same returned item is appended once."""
+        provider = _make_provider()
+        mock_ynison = _mock_ynison()
+        mock_ynison.device_id = provider._device_id
+        mock_ynison.connected = True
+        queue, _playable_list = _wave_session_queue(provider)
+        mock_ynison.state.active_device_id = provider._device_id
+        mock_ynison.state.player_state["player_queue"] = queue
+        provider._ynison = mock_ynison
+        provider._update_queue_list = AsyncMock()
+
+        linked = MagicMock(available=True)
+        linked.get_rotor_session_tracks = AsyncMock(
+            return_value=([_prefetch_track("t5")], "batch-5", False)
+        )
+        provider._yandex_provider = linked
+
+        await provider._prefetch_wave_session(mock_ynison, 0, "src")
+        await provider._prefetch_wave_session(mock_ynison, 0, "src")
+
+        assert provider._update_queue_list.await_count == 1
+        assert "t5" in provider._wave_appended
+
     async def test_prefetch_skips_recently_appended_recommended_item(self) -> None:
         """A recommended id already appended for this station is not added again."""
         provider = _make_provider()
