@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.3] - 2026-12-11
+
+### Fixed
+
+- Keep wave and radio queues on the sequence the Yandex Music app uses by
+  extending them from the app's recommended items instead of a separate radio
+  batch, so tracks are no longer repeated or added in visible batches.
+- Keep the playback position fresh when the server echoes the newest status and
+  reuse an already playing source session instead of restarting the stream.
+
 ## [4.6.2] - 2026-12-11
 
 ### Fixed
