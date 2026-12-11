@@ -2083,6 +2083,13 @@ class YandexYnisonProvider(PluginProvider):
         client = self._ynison
         if client is None:
             return
+        if client.pending_navigation_baseline() is not None:
+            # A manual next just published its queue navigation. Prefetching
+            # now would append to that queue before Ynison confirms it, which
+            # can shift the current index and restart the track. Wait for the
+            # next stable state instead.
+            self.logger.debug("Prefetch deferred until navigation is confirmed")
+            return
         generation = client.queue_generation
         if self._prefetched_queue_generation != generation:
             self._prefetched_list = None

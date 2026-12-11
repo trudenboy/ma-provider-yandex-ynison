@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.7] - 2026-12-11
+
+### Fixed
+
+- A manual next no longer starts a rotor/recommended prefetch before Ynison
+  confirms the navigation, preventing a queue reindex from restarting the
+  track that was just selected.
+
 ## [4.6.6] - 2026-12-11
 
 ### Fixed
