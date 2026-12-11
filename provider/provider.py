@@ -238,6 +238,11 @@ class YandexYnisonProvider(PluginProvider):
         # a generation key would discard the tail almost immediately.
         self._rotor_pending: list[dict[str, Any]] = []
         self._rotor_pending_entity: str | None = None
+        # Recommended ids this device already appended for the current
+        # station. Ynison keeps returning the same recommended window even
+        # when its queue echo briefly omits our appended item.
+        self._recommended_appended: set[str] = set()
+        self._recommended_entity: str | None = None
         self._queue_navigation_lock = asyncio.Lock()
         self._prefetch_task: asyncio.Task[Any] | None = None
         self._normalized_params: dict[str, Any] = PCM_LOSSY_PARAMS
@@ -2048,6 +2053,13 @@ class YandexYnisonProvider(PluginProvider):
             self._command_idempotency.pop(("on_pause", None), None)
             raise PlayerCommandFailed("Ynison send failed") from exc
 
+    def _recent_recommended_ids(self, entity_id: str) -> set[str]:
+        """Return the recommended ids already appended for this station."""
+        if entity_id != self._recommended_entity:
+            self._recommended_appended.clear()
+            self._recommended_entity = entity_id
+        return self._recommended_appended
+
     def _maybe_prefetch(
         self,
         current_index: int,
@@ -2088,6 +2100,9 @@ class YandexYnisonProvider(PluginProvider):
             for item in snapshot.get("playable_list", [])
             if isinstance(item, dict)
         }
+        existing_ids.update(self._recent_recommended_ids(entity_id))
+        if client.state.current_track_id:
+            existing_ids.add(str(client.state.current_track_id))
         limit = 2 if current_index >= len(playable_list) - 1 else 1
         recommended = recommended_playable_items(snapshot, existing_ids, limit=limit)
 
@@ -2100,6 +2115,9 @@ class YandexYnisonProvider(PluginProvider):
                 for item in fresh.get("playable_list", [])
                 if isinstance(item, dict)
             }
+            fresh_ids.update(self._recent_recommended_ids(entity_id))
+            if client.state.current_track_id:
+                fresh_ids.add(str(client.state.current_track_id))
             items = recommended_playable_items(fresh, fresh_ids, limit=limit)
             if not items:
                 return
@@ -2109,6 +2127,9 @@ class YandexYnisonProvider(PluginProvider):
                 [item.get("playable_id") for item in items],
             )
             await self._update_queue_list(expanded, expected_generation=generation)
+            self._recent_recommended_ids(entity_id).update(
+                str(item.get("playable_id", "")) for item in items
+            )
 
         async def _do_prefetch() -> None:
             if self._ynison is not client or client.queue_generation != generation:

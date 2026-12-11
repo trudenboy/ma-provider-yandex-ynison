@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
   instead of the raw tail that is wrong when shuffle is enabled.
 - Radio fallback keeps its buffered batch across Ynison queue reindexes, so a
   peer edit no longer causes the same next track to be fetched and added again.
+- Recommended items already appended for the current station are not appended
+  again while the server keeps returning the same recommended window.
 
 ## [4.6.4] - 2026-12-11
 
