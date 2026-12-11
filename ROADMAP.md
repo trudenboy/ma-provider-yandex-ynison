@@ -11,8 +11,8 @@
   экспериментальный gRPC удалён в 4.6.0.
 - Двусторонняя синхронизация громкости работает с 4.5.0.
 - Провайдер следует текущему API players controller Music Assistant
-  (`audio_sources.get/refresh/update_options`, upstream #8858); порт
-  подготовлен в PR #290.
+  (`audio_sources.get/refresh/update_options`, upstream #8858); порт #290
+  вошёл в 4.6.2.
 - Релизы 4.6.1 и новее попадают в beta/nightly Music Assistant; stable-канал
   обновляется вместе со следующим стабильным релизом сервера.
 
