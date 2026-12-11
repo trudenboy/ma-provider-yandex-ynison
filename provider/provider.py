@@ -232,9 +232,10 @@ class YandexYnisonProvider(PluginProvider):
         self._last_player_update_time: float = 0.0
         self._prefetched_list: list[dict[str, Any]] | None = None
         self._prefetched_queue_generation: int | None = None
-        # Unpublished tracks from the last rotor fallback batch. Keyed by
-        # station only: Ynison reindexes the queue on ordinary peer edits and
-        # a generation key would discard the tail almost immediately.
+        # Unpublished tracks from the last rotor fallback batch. The tail is
+        # revalidated against the live queue and current track before use.
+        self._rotor_pending: list[dict[str, Any]] = []
+        self._rotor_pending_entity: str | None = None
         # Recommended ids this device already appended for the current
         # station. Ynison keeps returning the same recommended window even
         # when its queue echo briefly omits our appended item.
@@ -2408,6 +2409,15 @@ class YandexYnisonProvider(PluginProvider):
         client = self._ynison
         generation = client.queue_generation if client else None
 
+        if limit is not None:
+            pending = self._take_rotor_pending(
+                entity_id,
+                playable_list,
+                client.state.current_track_id if client else None,
+            )
+            if pending is not None:
+                return [*playable_list, pending]
+
         # Determine the last track ID for pagination from the raw queue tail.
         last_track_id: str | None = None
         if playable_list:
@@ -2464,8 +2474,6 @@ class YandexYnisonProvider(PluginProvider):
             len(duplicates),
             batch_id,
         )
-        if limit is not None:
-            unique_tracks = unique_tracks[:limit]
         if not unique_tracks:
             self.logger.warning(
                 "Rotor batch for station %s only repeated tracks already in the queue",
@@ -2477,6 +2485,9 @@ class YandexYnisonProvider(PluginProvider):
             playable_list[0].get("from", "") if playable_list else "",
             batch_id=batch_id,
         )
+        if limit is not None and len(new_items) > limit:
+            self._store_rotor_pending(entity_id, new_items[limit:])
+            new_items = new_items[:limit]
         self.logger.info(
             "Fetched %d new tracks for station %s (batch=%s)",
             len(new_items),
@@ -2485,6 +2496,46 @@ class YandexYnisonProvider(PluginProvider):
         )
 
         return list(playable_list) + new_items
+
+    def _take_rotor_pending(
+        self,
+        entity_id: str,
+        playable_list: list[dict[str, Any]],
+        current_track_id: str | None,
+    ) -> dict[str, Any] | None:
+        """Return one buffered rotor item that is still safe to append."""
+        if not self._rotor_pending:
+            return None
+        if entity_id != self._rotor_pending_entity:
+            self._rotor_pending.clear()
+            return None
+        existing_ids = {
+            str(item.get("playable_id", "")) for item in playable_list if isinstance(item, dict)
+        }
+        if current_track_id:
+            existing_ids.add(str(current_track_id))
+        while self._rotor_pending:
+            item = self._rotor_pending.pop(0)
+            playable_id = str(item.get("playable_id", ""))
+            if not playable_id or playable_id in existing_ids:
+                continue
+            self.logger.debug(
+                "Reusing buffered rotor item %s for station %s",
+                playable_id,
+                entity_id,
+            )
+            return item
+        return None
+
+    def _store_rotor_pending(self, entity_id: str, items: list[dict[str, Any]]) -> None:
+        """Keep the unpublished tail of a rotor batch for later transitions."""
+        self._rotor_pending = items
+        self._rotor_pending_entity = entity_id
+        self.logger.debug(
+            "Buffered %d rotor items for station %s",
+            len(self._rotor_pending),
+            entity_id,
+        )
 
     def _apply_reindexed_item(
         self,

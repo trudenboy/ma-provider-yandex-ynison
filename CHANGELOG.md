@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.7] - 2026-12-11
+
+### Fixed
+
+- Radio fallback keeps the unused tracks from a fetched batch and reuses them
+  one at a time after checking the current track and the queue.
+
 ## [4.6.6] - 2026-12-11
 
 ### Fixed

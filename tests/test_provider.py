@@ -2577,11 +2577,11 @@ class TestPCMNormalization:
         owner_a.get_audio_stream.assert_not_called()
 
 
-class TestRadioReplenishmentLimit:
-    """Rotor fallback appends one unseen track per transition."""
+class TestRadioReplenishmentBuffer:
+    """Rotor fallback keeps the batch tail and revalidates it before use."""
 
-    async def test_appends_only_the_first_unique_track(self) -> None:
-        """The fallback keeps the visible append to one track."""
+    async def test_first_batch_buffers_the_unused_tail(self) -> None:
+        """One item is published; the rest waits for later transitions."""
         provider = _make_provider()
         provider._yandex_provider = MagicMock(available=True)
         tracks = [_prefetch_track(track_id) for track_id in ("new1", "new2", "new3")]
@@ -2595,6 +2595,72 @@ class TestRadioReplenishmentLimit:
 
         assert result is not None
         assert [item["playable_id"] for item in result] == ["old", "new1"]
+        assert [item["playable_id"] for item in provider._rotor_pending] == ["new2", "new3"]
+
+    async def test_buffered_tail_is_reused_without_another_request(self) -> None:
+        """A later transition takes the next buffered item without HTTP."""
+        provider = _make_provider()
+        provider._yandex_provider = MagicMock(available=True)
+        provider._yandex_provider.get_rotor_station_tracks = AsyncMock()
+        provider._rotor_pending = [{"playable_id": "new2"}, {"playable_id": "new3"}]
+        provider._rotor_pending_entity = "station1"
+        client = MagicMock()
+        client.queue_generation = 0
+        client.state.current_track_id = "new1"
+        provider._ynison = client
+
+        result = await provider._replenish_radio_queue(
+            "station1", "RADIO", [{"playable_id": "old"}, {"playable_id": "new1"}], limit=1
+        )
+
+        assert result is not None
+        assert [item["playable_id"] for item in result] == ["old", "new1", "new2"]
+        provider._yandex_provider.get_rotor_station_tracks.assert_not_awaited()
+
+    async def test_buffer_skips_the_current_track_and_queued_items(self) -> None:
+        """Stale buffered ids are discarded before one safe item is returned."""
+        provider = _make_provider()
+        provider._yandex_provider = MagicMock(available=True)
+        provider._yandex_provider.get_rotor_station_tracks = AsyncMock()
+        provider._rotor_pending = [
+            {"playable_id": "current"},
+            {"playable_id": "queued"},
+            {"playable_id": "fresh"},
+        ]
+        provider._rotor_pending_entity = "station1"
+        client = MagicMock()
+        client.queue_generation = 0
+        client.state.current_track_id = "current"
+        provider._ynison = client
+
+        result = await provider._replenish_radio_queue(
+            "station1",
+            "RADIO",
+            [{"playable_id": "old"}, {"playable_id": "queued"}],
+            limit=1,
+        )
+
+        assert result is not None
+        assert [item["playable_id"] for item in result] == ["old", "queued", "fresh"]
+        assert not provider._rotor_pending
+
+    async def test_station_change_discards_the_buffered_tail(self) -> None:
+        """A different station never receives the previous station's tail."""
+        provider = _make_provider()
+        provider._yandex_provider = MagicMock(available=True)
+        provider._yandex_provider.get_rotor_station_tracks = AsyncMock(
+            return_value=([_prefetch_track("fresh")], "batch")
+        )
+        provider._rotor_pending = [{"playable_id": "stale"}]
+        provider._rotor_pending_entity = "station2"
+
+        result = await provider._replenish_radio_queue(
+            "station1", "RADIO", [{"playable_id": "old"}], limit=1
+        )
+
+        assert result is not None
+        assert [item["playable_id"] for item in result] == ["old", "fresh"]
+        assert not provider._rotor_pending
 
 
 class TestRadioReplenishmentErrors:
