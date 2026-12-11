@@ -326,3 +326,18 @@ def recommended_playable_items(
         if len(items) >= limit:
             break
     return items
+
+
+def wave_session_id(queue: Mapping[str, Any]) -> str | None:
+    """
+    Return the Ynison wave session id from a player queue.
+
+    :param queue: Complete Ynison ``player_queue`` payload.
+    :return: Session id when present and non-empty, otherwise ``None``.
+    """
+    inner = queue.get("queue")
+    wave = inner.get("wave_queue") if isinstance(inner, Mapping) else None
+    options = wave.get("entity_options") if isinstance(wave, Mapping) else None
+    session = options.get("wave_entity_optional") if isinstance(options, Mapping) else None
+    session_id = session.get("session_id") if isinstance(session, Mapping) else None
+    return session_id if isinstance(session_id, str) and session_id else None

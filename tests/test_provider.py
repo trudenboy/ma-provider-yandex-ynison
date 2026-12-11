@@ -1881,6 +1881,38 @@ class TestYnisonStateHandling:
         sent_ids = [item["playable_id"] for item in sent_state["player_queue"]["playable_list"]]
         assert sent_ids == ["t1", "t2", "t3", "t4", "t5"]
 
+    async def test_prefetch_uses_the_native_wave_session(self) -> None:
+        """A wave session id is continued instead of opening a station rotor session."""
+        provider = _make_provider()
+        mock_ynison = _mock_ynison()
+        mock_ynison.device_id = provider._device_id
+        mock_ynison.connected = True
+        queue, playable_list = _wave_session_queue(provider)
+        mock_ynison.state.active_device_id = provider._device_id
+        mock_ynison.state.player_state["player_queue"] = queue
+        provider._ynison = mock_ynison
+
+        linked = MagicMock(available=True)
+        linked.get_rotor_session_tracks = AsyncMock(
+            return_value=([_prefetch_track("t5")], "batch-5", False)
+        )
+        linked.get_rotor_station_tracks = AsyncMock()
+        provider._yandex_provider = linked
+
+        _stub_attr(provider.mass, "loop", asyncio.get_running_loop())
+        _stub_attr(provider.mass, "_tracked_tasks", {})
+        _stub_attr(provider.mass, "create_task", partial(MusicAssistant.create_task, provider.mass))
+
+        provider._maybe_prefetch(2, playable_list, "user:onyourwave", "RADIO")
+        assert provider._prefetch_task is not None
+        await provider._prefetch_task
+
+        linked.get_rotor_session_tracks.assert_awaited_once_with("sess-1", "t3")
+        linked.get_rotor_station_tracks.assert_not_awaited()
+        sent_state = mock_ynison.update_player_state.await_args.kwargs["player_state"]
+        sent_ids = [item["playable_id"] for item in sent_state["player_queue"]["playable_list"]]
+        assert sent_ids == ["t1", "t2", "t3", "t4", "t5"]
+
     async def test_prefetch_skips_recently_appended_recommended_item(self) -> None:
         """A recommended id already appended for this station is not added again."""
         provider = _make_provider()
@@ -3010,6 +3042,33 @@ def _wire_queue_mutation(mock: MagicMock) -> None:
         "set_shuffle",
     ):
         setattr(mock, name, MethodType(getattr(YnisonClient, name), mock))
+
+
+def _wave_session_queue(
+    provider: YandexYnisonProvider, *, session_id: str = "sess-1"
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Build a four-item RADIO queue carrying a native wave session id."""
+    playable_list = [
+        {"playable_id": "t1", "from": "src"},
+        {"playable_id": "t2", "from": "src"},
+        {"playable_id": "t3", "from": "src"},
+        {"playable_id": "t4", "from": "src"},
+    ]
+    queue = {
+        "current_playable_index": 2,
+        "playable_list": playable_list,
+        "entity_id": "user:onyourwave",
+        "entity_type": "RADIO",
+        "version": make_version_block(provider._device_id),
+        "queue": {
+            "wave_queue": {
+                "entity_options": {
+                    "wave_entity_optional": {"session_id": session_id},
+                }
+            }
+        },
+    }
+    return queue, playable_list
 
 
 def _prefetch_track(track_id: str) -> MagicMock:

@@ -19,6 +19,7 @@ from provider.queue_model import (
     set_index,
     set_repeat,
     set_shuffle,
+    wave_session_id,
 )
 
 
@@ -339,3 +340,23 @@ def test_recommended_playable_items_fill_required_fields() -> None:
 def test_recommended_playable_items_empty_without_wave_list() -> None:
     """Old or non-wave queues simply yield no recommended items."""
     assert recommended_playable_items({"playable_list": []}, set()) == []
+
+
+def test_wave_session_id_reads_nested_options() -> None:
+    """The native session id is read from the wave entity options."""
+    queue = {
+        "queue": {
+            "wave_queue": {"entity_options": {"wave_entity_optional": {"session_id": "sess-1"}}}
+        }
+    }
+
+    assert wave_session_id(queue) == "sess-1"
+
+
+def test_wave_session_id_absent() -> None:
+    """Missing or empty session ids yield None."""
+    assert wave_session_id({}) is None
+    assert (
+        wave_session_id({"queue": {"wave_queue": {"entity_options": {"wave_entity_optional": {}}}}})
+        is None
+    )

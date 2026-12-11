@@ -55,3 +55,21 @@ class YandexMusicProviderLike(Protocol):
     ) -> tuple[list[Any], str | None]:
         """Fetch tracks from a rotor station for radio queue replenishment."""
         ...
+
+    async def get_rotor_session_tracks(
+        self, session_id: str, current_track_id: str
+    ) -> tuple[list[Any], str | None, bool]:
+        """Continue an existing rotor session and return its next batch."""
+        ...
+
+    async def send_rotor_session_feedback(
+        self,
+        session_id: str,
+        event_type: str,
+        *,
+        track_id: str | None = None,
+        batch_id: str | None = None,
+        total_played_seconds: int | None = None,
+    ) -> bool:
+        """Send one best-effort feedback event for a rotor session."""
+        ...
