@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import random
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Mapping
 from contextlib import aclosing, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
@@ -229,6 +229,7 @@ class YandexYnisonProvider(PluginProvider):
         self._last_volume_sent: int | None = None
         self._last_volume_applied: int | None = None
         self._last_player_update_time: float = 0.0
+        self._wave_diag_signature: tuple[Any, ...] | None = None
         self._prefetched_list: list[dict[str, Any]] | None = None
         self._prefetched_queue_generation: int | None = None
         self._queue_navigation_lock = asyncio.Lock()
@@ -1137,6 +1138,8 @@ class YandexYnisonProvider(PluginProvider):
             state.is_paused,
             state.progress_ms,
         )
+        if entity_type in RADIO_ENTITY_TYPES:
+            self._log_wave_diagnostics(queue)
 
         # Post-reconnect settle window: the first inbound state after a WS
         # reconnect may reflect pre-reconnect peer state (active device etc).
@@ -2043,10 +2046,13 @@ class YandexYnisonProvider(PluginProvider):
             return
 
         self.logger.info(
-            "Pre-fetching tracks (at index %d/%d, entity=%s)",
+            "WAVE-DIAG prefetch trigger: idx=%d/%d entity=%s last=%s session=%s ids=%s",
             current_index,
             len(playable_list),
-            entity_id[:40] if entity_id else "<none>",
+            entity_id,
+            playable_list[-1].get("playable_id") if playable_list else None,
+            self._wave_session_id(client.queue_snapshot()),
+            [item.get("playable_id") for item in playable_list],
         )
 
         async def _do_prefetch() -> None:
@@ -2309,6 +2315,20 @@ class YandexYnisonProvider(PluginProvider):
             playable_list[0].get("from", "") if playable_list else "",
             batch_id=batch_id,
         )
+        existing_ids = [str(item.get("playable_id", "")) for item in playable_list]
+        fetched_ids = [str(getattr(track, "id", "")) for track in tracks]
+        duplicates = [track_id for track_id in fetched_ids if track_id in set(existing_ids)]
+        self.logger.info(
+            "WAVE-DIAG fetch: station=%s session=%s cursor=%s existing=%s fetched=%s "
+            "duplicates=%s batch=%s",
+            entity_id,
+            self._wave_session_id(client.queue_snapshot()) if client else None,
+            last_track_id,
+            existing_ids,
+            fetched_ids,
+            duplicates,
+            batch_id,
+        )
         self.logger.info(
             "Fetched %d new tracks for station %s (batch=%s)",
             len(new_items),
@@ -2452,3 +2472,58 @@ class YandexYnisonProvider(PluginProvider):
             await client.set_shuffle(enabled=enabled)
         except (YnisonSendError, ResourceTemporarilyUnavailable) as exc:
             raise PlayerCommandFailed("Ynison queue command failed") from exc
+
+    @staticmethod
+    def _wave_session_id(queue: Mapping[str, Any]) -> str | None:
+        """Return the Ynison wave-session id from a player queue, when present."""
+        inner = queue.get("queue")
+        wave = inner.get("wave_queue") if isinstance(inner, Mapping) else None
+        options = wave.get("entity_options") if isinstance(wave, Mapping) else None
+        session = options.get("wave_entity_optional") if isinstance(options, Mapping) else None
+        session_id = session.get("session_id") if isinstance(session, Mapping) else None
+        return session_id if isinstance(session_id, str) and session_id else None
+
+    def _log_wave_diagnostics(self, queue: Mapping[str, Any]) -> None:
+        """Log the wave queue, session and recommended list when they change."""
+        playables = queue.get("playable_list")
+        playables = playables if isinstance(playables, list) else []
+        playable_ids = [
+            str(item.get("playable_id", "")) for item in playables if isinstance(item, Mapping)
+        ]
+        inner = queue.get("queue")
+        wave = inner.get("wave_queue") if isinstance(inner, Mapping) else None
+        wave = wave if isinstance(wave, Mapping) else {}
+        recommended = wave.get("recommended_playable_list")
+        recommended = recommended if isinstance(recommended, list) else []
+        recommended_ids = [
+            str(item.get("playable_id", "")) for item in recommended if isinstance(item, Mapping)
+        ]
+        version = queue.get("version")
+        version_value = version.get("version") if isinstance(version, Mapping) else None
+        live_index = wave.get("live_playable_index")
+        session_id = self._wave_session_id(queue)
+        signature = (
+            queue.get("current_playable_index"),
+            tuple(playable_ids),
+            version_value,
+            session_id,
+            tuple(recommended_ids),
+            live_index,
+        )
+        if signature == self._wave_diag_signature:
+            return
+        self._wave_diag_signature = signature
+        self.logger.debug(
+            "WAVE-DIAG state: entity=%s type=%s idx=%s/%s version=%s wave_session=%s "
+            "live_idx=%s playable_ids=%s recommended_len=%s recommended_ids=%s",
+            queue.get("entity_id"),
+            queue.get("entity_type"),
+            queue.get("current_playable_index"),
+            len(playable_ids),
+            version_value,
+            session_id,
+            live_index,
+            playable_ids,
+            len(recommended_ids),
+            recommended_ids,
+        )

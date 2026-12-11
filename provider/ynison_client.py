@@ -1512,6 +1512,9 @@ class YnisonClient:
         old_index = self.state.player_state.get("player_queue", {}).get(
             "current_playable_index", -1
         )
+        old_queue_len = len(
+            self.state.player_state.get("player_queue", {}).get("playable_list", [])
+        )
 
         # Replace each incoming player_state sub-object at the top level:
         # Ynison sends entries like "player_queue" and "status" as complete
@@ -1550,6 +1553,33 @@ class YnisonClient:
         new_index = queue.get("current_playable_index", -1)
         queue_len = len(queue.get("playable_list", []))
         entity_type = queue.get("entity_type", "")
+        incoming_queue = incoming_ps.get("player_queue") if isinstance(incoming_ps, dict) else None
+        if isinstance(incoming_queue, dict):
+            incoming_list = incoming_queue.get("playable_list") or []
+            incoming_version = incoming_queue.get("version")
+            incoming_version = (
+                incoming_version.get("version") if isinstance(incoming_version, dict) else None
+            )
+            self._logger.debug(
+                "WAVE-DIAG queue frame: old_len=%d incoming_len=%d retained_len=%d "
+                "old_idx=%s incoming_idx=%s retained_idx=%s incoming_version=%s "
+                "incoming_ids=%s active=%s echo=%s relay=%s",
+                old_queue_len,
+                len(incoming_list),
+                queue_len,
+                old_index,
+                incoming_queue.get("current_playable_index"),
+                new_index,
+                incoming_version,
+                [
+                    str(item.get("playable_id", ""))
+                    for item in incoming_list
+                    if isinstance(item, dict)
+                ],
+                self.state.active_device_id,
+                self.state.last_update_is_echo,
+                self.state.status_is_relay,
+            )
 
         item_changed = self.state.current_item_navigated or (
             (old_track != new_track or old_index != new_index) and not self.state.current_item_kept
