@@ -232,9 +232,10 @@ class YandexYnisonProvider(PluginProvider):
         self._last_player_update_time: float = 0.0
         self._prefetched_list: list[dict[str, Any]] | None = None
         self._prefetched_queue_generation: int | None = None
-        # Unpublished tracks from the last rotor fallback batch. Keyed by
-        # station only: Ynison reindexes the queue on ordinary peer edits and
-        # a generation key would discard the tail almost immediately.
+        # A manual next suppresses background prefetch until its selected
+        # track is actually playing; an append before that shifts the index.
+        self._defer_prefetch_until_track_change = False
+        self._defer_prefetch_until = 0.0
         # Recommended ids this device already appended for the current
         # station. Ynison keeps returning the same recommended window even
         # when its queue echo briefly omits our appended item.
@@ -1255,8 +1256,8 @@ class YandexYnisonProvider(PluginProvider):
 
         # Signal track change if track_id changed
         significant_change = False
-        new_track = state.current_track_id
-        new_index = state.current_index
+        new_track, new_index = state.current_track_id, state.current_index
+        self._clear_prefetch_deferral_for(new_track)
         queue_length = len(
             state.player_state.get("player_queue", {}).get("playable_list", []) or []
         )
@@ -2057,6 +2058,11 @@ class YandexYnisonProvider(PluginProvider):
             self._command_idempotency.pop(("on_pause", None), None)
             raise PlayerCommandFailed("Ynison send failed") from exc
 
+    def _clear_prefetch_deferral_for(self, new_track: str | None) -> None:
+        """Release a manual-next prefetch deferral once a different track plays."""
+        if new_track and new_track != self._playback.track_id:
+            self._defer_prefetch_until_track_change = False
+
     def _recent_recommended_ids(self, entity_id: str) -> set[str]:
         """Return the recommended ids already appended for this station."""
         if entity_id != self._recommended_entity:
@@ -2090,6 +2096,11 @@ class YandexYnisonProvider(PluginProvider):
             # next stable state instead.
             self.logger.debug("Prefetch deferred until navigation is confirmed")
             return
+        if self._defer_prefetch_until_track_change:
+            if time.monotonic() < self._defer_prefetch_until:
+                self.logger.debug("Prefetch deferred until the next track is playing")
+                return
+            self._defer_prefetch_until_track_change = False
         generation = client.queue_generation
         if self._prefetched_queue_generation != generation:
             self._prefetched_list = None
@@ -2587,10 +2598,18 @@ class YandexYnisonProvider(PluginProvider):
     async def _on_next(self) -> None:
         """Handle next track command — signal track end so Yandex advances."""
         await self._require_connected_ynison()
-        outcome = await self._signal_track_completion(natural=False)
+        self._defer_prefetch_until_track_change = True
+        self._defer_prefetch_until = time.monotonic() + 10.0
+        try:
+            outcome = await self._signal_track_completion(natural=False)
+        except BaseException:
+            self._defer_prefetch_until_track_change = False
+            raise
         if outcome in (NavigationOutcome.FAILED, NavigationOutcome.SUPERSEDED):
+            self._defer_prefetch_until_track_change = False
             raise PlayerCommandFailed("Ynison queue advance failed")
         if outcome == NavigationOutcome.RESTART:
+            self._defer_prefetch_until_track_change = False
             self._playback.request_restart(0, RestartReason.REPEAT, grace=False)
 
     async def _on_previous(self) -> None:

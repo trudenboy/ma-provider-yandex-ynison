@@ -9,6 +9,8 @@ All notable changes to this project will be documented in this file.
 - A manual next no longer starts a rotor/recommended prefetch before Ynison
   confirms the navigation, preventing a queue reindex from restarting the
   track that was just selected.
+- Background prefetch stays suppressed after a manual next until the selected
+  track is actually playing, so the append cannot reindex and restart it.
 
 ## [4.6.6] - 2026-12-11
 

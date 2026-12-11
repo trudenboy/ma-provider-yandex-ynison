@@ -1881,6 +1881,37 @@ class TestYnisonStateHandling:
         sent_ids = [item["playable_id"] for item in sent_state["player_queue"]["playable_list"]]
         assert sent_ids == ["t1", "t2", "t3", "t4", "t5"]
 
+    async def test_manual_next_defers_prefetch_until_track_change(self) -> None:
+        """A next command suppresses prefetch until its selected track plays."""
+        provider = _make_provider()
+        mock_ynison = _mock_ynison()
+        mock_ynison.device_id = provider._device_id
+        mock_ynison.connected = True
+        playable_list = [
+            {"playable_id": "t1", "from": "src"},
+            {"playable_id": "t2", "from": "src"},
+            {"playable_id": "t3", "from": "src"},
+            {"playable_id": "t4", "from": "src"},
+        ]
+        mock_ynison.state.active_device_id = provider._device_id
+        mock_ynison.state.player_state["player_queue"] = {
+            "current_playable_index": 2,
+            "playable_list": playable_list,
+            "entity_id": "user:onyourwave",
+            "entity_type": "RADIO",
+            "version": make_version_block(provider._device_id),
+            "queue": {"wave_queue": {"recommended_playable_list": [{"playable_id": "t5"}]}},
+        }
+        provider._ynison = mock_ynison
+        provider._yandex_provider = MagicMock(available=True)
+        provider._defer_prefetch_until_track_change = True
+        provider._defer_prefetch_until = 10**12
+
+        provider._maybe_prefetch(2, playable_list, "user:onyourwave", "RADIO")
+
+        assert provider._prefetch_task is None
+        mock_ynison.update_player_state.assert_not_awaited()
+
     async def test_prefetch_waits_for_pending_navigation(self) -> None:
         """A manual next must be confirmed before a prefetch can append."""
         provider = _make_provider()
