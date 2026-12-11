@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.2] - 2026-12-11
+
+### Fixed
+
+- Keep the audio source session working with current Music Assistant releases
+  by following the updated players controller audio source API.
+
 ## [4.6.1] - 2026-12-10
 
 ### Fixed
@@ -1407,4 +1414,3 @@ toggle restarted the track at 0".
 - Reconnection with exponential backoff
 - Cover art display from Ynison state
 - Docker Compose dev environment for local testing
-- Reverse-synced upstream PR #8858 (WIP)
