@@ -16,6 +16,8 @@ All notable changes to this project will be documented in this file.
   restarts that track from the beginning.
 - A lagging session cursor no longer appends the same native session item
   twice.
+- Queue appends are serialized and wait for the sent version to be confirmed;
+  a pending navigation defers the append.
 
 ## [4.6.6] - 2026-12-11
 

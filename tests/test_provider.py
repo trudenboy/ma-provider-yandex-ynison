@@ -3849,6 +3849,19 @@ class TestEchoSuppression:
 
         assert not provider._playback.restart_requested()
 
+    async def test_append_is_deferred_during_pending_navigation(self) -> None:
+        """A queue append waits for the manual navigation to settle."""
+        provider = _make_provider()
+        mock_ynison = _mock_ynison()
+        mock_ynison.connected = True
+        mock_ynison.pending_navigation_baseline = MagicMock(return_value=object())
+        mock_ynison.publish_items = AsyncMock(return_value=10)
+        provider._ynison = mock_ynison
+
+        await provider._update_queue_list([{"playable_id": "x"}])
+
+        mock_ynison.publish_items.assert_not_awaited()
+
     async def test_window_trim_moves_cursor_when_the_queue_is_adopted(self) -> None:
         """A trim re-indexes the playing item only once Ynison reports the trimmed queue."""
         provider = _make_provider()

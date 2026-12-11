@@ -235,6 +235,7 @@ class YandexYnisonProvider(PluginProvider):
         self._prefetched_queue_generation: int | None = None
         self._wave_session_id: str | None = None
         self._wave_session_key: str | None = None
+        self._append_lock = asyncio.Lock()
         self._wave_appended: set[str] = set()
         self._append_reindex_until = 0.0
         # Unpublished tracks from the last rotor fallback batch. Keyed by
@@ -2675,14 +2676,36 @@ class YandexYnisonProvider(PluginProvider):
         Called right after prefetch completes so the YM app sees upcoming
         tracks and enables the "next" button.
         """
-        if not self._ynison or not self._ynison.connected:
+        client = self._ynison
+        if not client or not client.connected:
             return
-        try:
-            await self._ynison.publish_items(expanded_list, expected_generation=expected_generation)
-        except YnisonSendError, ResourceTemporarilyUnavailable:
-            self.logger.warning("RADIO queue update dropped", exc_info=True)
-        else:
+        async with self._append_lock:
+            if client.pending_navigation_baseline() is not None:
+                self.logger.debug("Queue append deferred until navigation is confirmed")
+                return
+            try:
+                version = await client.publish_items(
+                    expanded_list, expected_generation=expected_generation
+                )
+            except YnisonSendError, ResourceTemporarilyUnavailable:
+                self.logger.warning("RADIO queue update dropped", exc_info=True)
+                return
             self._append_reindex_until = time.monotonic() + 5.0
+        if version is not None:
+            await self._wait_for_queue_confirmation(client, version)
+
+    async def _wait_for_queue_confirmation(
+        self, client: YnisonClient, version: int, *, timeout: float = 2.0
+    ) -> None:
+        """Wait briefly for the queue version we just sent to be confirmed."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if client.queue_is_confirmed(version):
+                return
+            if self._ynison is not client or not client.connected:
+                return
+            await asyncio.sleep(0.05)
+        self.logger.debug("Queue version %s was not confirmed within %.1fs", version, timeout)
 
     async def _on_next(self) -> None:
         """Handle next track command — signal track end so Yandex advances."""

@@ -439,6 +439,12 @@ class YnisonClient:
         """Return the generation invalidated by peer replacement or reconnect."""
         return self._queue_epoch
 
+    def queue_is_confirmed(self, version: int) -> bool:
+        """Return whether Ynison confirmed at least this queue version."""
+        return (
+            self._confirmed_queue_version is not None and self._confirmed_queue_version >= version
+        )
+
     def queue_snapshot(self) -> dict[str, Any]:
         """Return the latest queue base for local navigation and mutations."""
         queue = self.state.player_state.get("player_queue", {})
