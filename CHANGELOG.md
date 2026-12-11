@@ -8,7 +8,9 @@ All notable changes to this project will be documented in this file.
 
 - Keep wave and radio queues on the sequence the Yandex Music app uses by
   extending them from the app's recommended items instead of a separate radio
-  batch, so tracks are no longer repeated or added in visible batches.
+  batch, so tracks are no longer repeated or added in visible batches. When no
+  recommended item is available yet, a radio fallback appends at most one
+  track instead of the whole fetched batch.
 - Keep the playback position fresh when the server echoes the newest status and
   reuse an already playing source session instead of restarting the stream.
 
