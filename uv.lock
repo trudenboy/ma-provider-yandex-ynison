@@ -868,7 +868,7 @@ wheels = [
 name = "ma-provider-yandex-ynison"
 source = { editable = "." }
 dependencies = [
-    { name = "ya-passport-auth", extra = ["ma"] },
+    { name = "ya-passport-auth" },
 ]
 
 [package.optional-dependencies]
@@ -903,7 +903,7 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'test'", specifier = ">=7.0" },
     { name = "ruff", marker = "extra == 'test'", specifier = ">=0.15,<0.16" },
     { name = "syrupy", marker = "extra == 'test'", specifier = ">=5.0" },
-    { name = "ya-passport-auth", extras = ["ma"], specifier = "==2.2.0" },
+    { name = "ya-passport-auth", specifier = "==2.2.0" },
 ]
 provides-extras = ["test"]
 
@@ -2116,11 +2116,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/d0/df/dfd922855f85f9fe1145ac82ca3d82a85122ec23627df38d693c4aaa0b77/ya_passport_auth-2.2.0.tar.gz", hash = "sha256:821be8dc61369d93af7b749b2ab8b7c80e393cababcde4300c10ff5e17e46556", size = 93168, upload-time = "2026-10-06T19:08:00.702Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b1/06/f758e6807f111641d2e2e1dfd471450ba3080bfd0e3c8481e08a3e1e0906/ya_passport_auth-2.2.0-py3-none-any.whl", hash = "sha256:de2e10083f046e93fca9546387e5d31014e2ce74d73800fad224edbdf2d50cca", size = 61437, upload-time = "2026-10-06T19:07:58.9Z" },
-]
-
-[package.optional-dependencies]
-ma = [
-    { name = "music-assistant-models" },
 ]
 
 [[package]]
