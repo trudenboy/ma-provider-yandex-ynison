@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.7] - 2026-12-14
+
+### Fixed
+
+- Skipping tracks in My Wave from the Yandex Music Android app no longer
+  queues the same track repeatedly.
+- Radio playback now reuses tracks from the last recommendation batch to
+  reduce requests, skipping tracks already playing or in the queue.
+
 ## [4.6.6] - 2026-12-11
 
 ### Fixed
