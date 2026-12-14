@@ -64,7 +64,7 @@ per-track ffmpeg → session-fixed PCM → Music Assistant player
 - **Reconnect settling.** Fresh empty/paused state is sent after reconnect and
   provider actions are suppressed for two seconds while retained state settles.
 - **Radio exception.** Normal queues are controlled by Yandex. For `RADIO`
-  entities the active device fetches and appends rotor tracks near queue end.
+  entities the active device extends the queue near its end.
 - **Logical queue order.** `current_playable_index` addresses the original
   playable list; `shuffle_optional.playable_indices` defines playback order.
   Metadata, streaming, navigation, prefetch, repeat, and edits use that same order.
@@ -234,9 +234,14 @@ queue that keeps the finished item resumes it at the Ynison position. RADIO
 decisions can return `False` from the mutation callback to fetch tracks without
 sending unchanged state.
 
-When a `RADIO` queue reaches its final two items, the provider prefetches
-rotor tracks through the linked Yandex Music provider. It maps returned tracks
-to Ynison queue items and publishes the expanded list. At natural track end it
+When a `RADIO` queue reaches its final two items, the provider prefers unseen
+Ynison recommendations. Android Next can replace the last queued item with
+the first recommendation, so an append also aligns a nonempty recommendation
+list with the new tail. When recommendations run out, the linked Yandex Music
+provider supplies a Rotor batch. Each refill adds one unseen Rotor track.
+The remaining items keep their batch metadata across phone reindexing while
+the station and wave session match and the last supplied track remains queued.
+Each use excludes queued and currently playing tracks. At natural track end it
 uses prefetched data when available, otherwise fetches synchronously, advances
 the queue version/index, and waits for a different track id or queue position.
 Shuffle mappings are extended with the new original indices. Repeat ONE restarts
@@ -271,6 +276,7 @@ Each rule names the test that enforces it.
 | Client pending queue base | our last sent queue | echo, peer replacement, reconnect, 30 s | `queue_snapshot()`; queue epoch |
 | Client `StatusBaseline` | newest status received or sent | track change | `report_status` dedup; `status_is_relay`; our status in an obsolete own echo is dropped with its queue |
 | Navigation baseline | queue lineage, current item, our navigation version, peer status revision | a foreign queue other than a repeat/shuffle edit (lineage), a fresh peer status such as a seek, or the confirmed echo (an obsolete own echo confirms nothing) | `is_current_playback`; `navigation_confirmed` |
+| Rotor batch remainder | linked Yandex Music provider | station/session change, missing last supplied track or player release | check queue and playing track before reuse |
 | RADIO prefetch cache | rotor API for one queue generation | peer queue replacement | generation check before use |
 
 ### Review checklist
