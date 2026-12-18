@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.9] - 2026-12-18
+
+### Added
+
+- Added a monochrome icon variant for the provider.
+
+## [4.6.8] - 2026-12-18
+
+### Fixed
+
+- Yandex sign-in and token refresh now accept regional Yandex domains such as `yandex.uz`, `yandex.kz` and `yandex.by` (updated `ya-passport-auth` to 2.3.0).
+
 ## [4.6.7] - 2026-12-14
 
 ### Fixed
