@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.9] - 2026-12-18
+
+### Added
+
+- Added a monochrome icon variant for the provider.
+
 ## [4.6.8] - 2026-12-18
 
 ### Fixed
@@ -1474,4 +1480,3 @@ toggle restarted the track at 0".
 - Reconnection with exponential backoff
 - Cover art display from Ynison state
 - Docker Compose dev environment for local testing
-- Reverse-synced upstream PR #6434 (WIP)
