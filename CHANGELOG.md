@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - Added a monochrome icon variant for the provider.
 
+### Changed
+
+- Prepared the provider for Music Assistant's separate player and queue identifiers while keeping playback behavior unchanged.
+
 ## [4.6.8] - 2026-12-18
 
 ### Fixed
