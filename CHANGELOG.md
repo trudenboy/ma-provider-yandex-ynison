@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.6.9] - 2026-12-18
+
+### Added
+
+- Added a monochrome icon variant for the provider.
+
 ## [4.6.8] - 2026-12-18
 
 ### Fixed
